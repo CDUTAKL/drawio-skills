@@ -1,6 +1,6 @@
 ---
 name: drawio-academic-skills
-version: "2.8.0"
+version: "2.8.1"
 description: "Publication-figure overlay for draw.io. Use instead of drawio whenever the diagram is for a paper, thesis, dissertation, journal, conference, IEEE/ACM submission, manuscript, camera-ready, Word/LaTeX figure, or other publication. Applies venue, figure-type, color, caption/legend, formula, and paper-readability gates for architecture, workflow, roadmap, network-topology, and replicated paper figures."
 license: MIT
 homepage: https://github.com/bahayonghang/drawio-skills
@@ -19,7 +19,6 @@ metadata:
     - math
     - svg
 argument-hint: [figure-description-or-instruction]
-allowed-tools: Read, Write, Bash, AskUserQuestion
 ---
 
 # Draw.io Academic Overlay
@@ -32,7 +31,7 @@ Resolve shared resources relative to this overlay directory:
 
 - CLI `../drawio/scripts/cli.js`; URL fallback `../drawio/scripts/runtime/diagrams-net-url.js`
 - Schema `../drawio/assets/schemas/spec.schema.json`; themes `../drawio/assets/themes/`; palettes `../drawio/assets/palettes/`
-- References `../drawio/references/docs/`, `../drawio/references/official/`, `../drawio/references/workflows/`, `../drawio/references/examples/`; shared rework contract `../drawio/references/workflows/visual-review.md`
+- References `../drawio/references/docs/`, `../drawio/references/official/`, `../drawio/references/workflows/`, `../drawio/references/examples/`; shared rework contract `../drawio/references/workflows/visual-review.md`; on-demand five-tool matrix `../drawio/references/docs/harness-compatibility.md` (do not copy into this overlay)
 - Built-in style presets `../drawio/styles/built-in/`
 
 Overlay-local assets: `references/docs/publication-overlay.md`, `academic-figure-playbook.md`, `academic-export-checklist.md`, `references/examples/`, `references/templates/`.
@@ -55,7 +54,7 @@ Before generating or editing, determine and state: venue/audience; figure type (
 
 ### Palette Preflight
 
-After the venue is known, if the user did not specify a palette, use `AskUserQuestion` as a single-select: venue recommendation first with `(Recommended)`, 3-4 choices, each palette's `displayName` as the label, and colorblind/grayscale safety plus venue rationale in each description. Venue map: `references/docs/academic-figure-playbook.md § Venue Palette Mapping`.
+After the venue is known, if the user did not specify a palette, ask once as a single-select using the host's actual question tool if present; otherwise ask in ordinary text: venue recommendation first with `(Recommended)`, 3-4 choices, each palette's `displayName` as the label, and colorblind/grayscale safety plus venue rationale in each description. Venue map: `references/docs/academic-figure-playbook.md § Venue Palette Mapping`.
 
 If the user already specified a palette or an unambiguous style, map it directly and do not ask. For academic replication, preserve the source palette and skip selection unless the user explicitly requests normalization. Record the chosen name in `meta.palette`. The completion report must name the palette and its colorblind/grayscale safety flags, including any print-gate downgrade.
 
@@ -130,6 +129,24 @@ Figure-type patterns: `references/docs/academic-figure-playbook.md`.
 - For image/SVG replication, preserve text boxes, captions, legends, formulas, edge labels, baseline/offset, font family/size/italic state, alignment, and spacing when visible; use explicit `bounds` for standalone text/formula blocks and `labelOffset` for connector labels off the line.
 - Keep regenerated files on the same basename for round-trippable artifacts and sidecars.
 
+### Reference replication acceptance
+
+Before drawing, inventory the original by region. Record every text block, formula, shape, repeated motif, and connector. Give junctions, endpoints, waypoints, and arrow directions explicit entries or references. For each row, record how the original should look and what must pass in the final export. Follow the [reference image checklist](references/docs/academic-export-checklist.md#reference-image-replication-acceptance).
+
+For precise raster replication, use OpenCV measurements in source coordinates for visible boundaries and line centerlines. Check the detections against the source and use the measured coordinates ahead of grid snapping, auto layout, or style defaults. Read the source visually to establish topology, lettering, and ambiguous connections. For vector references, prefer native geometry when available. Record manual measurements and their uncertainty when OpenCV is unavailable or a detection is ambiguous.
+
+Before assembling a dense figure, render a representative sample with the delivery renderer. Calibrate each distinct text class, a complete connector with its endpoints, and one of each repeated compound shape. Sample each material face at multiple clean points before choosing its fill. Base acceptance on observed source geometry and appearance, including any visible gap at arrow landings. Record unresolved features before copying the samples across the page.
+
+Before committing to a sample, check a second instance that was kept out of calibration, when the reference permits. Inspect preflight exports and close known sample defects before drawing the full page. Record individual gridline offsets for nonuniform grids, and verify that the renderer actually draws the selected font style. Use the same observed measurements and fixed thresholds in the source, preflight and full export.
+
+For formulas with superscripts, fit the main glyph and script as separate typographic elements when shared settings fail. For compound shapes, inspect the complete exemplar with labels, face colors, and projected lines present together. The [specialized acceptance checks](references/docs/academic-export-checklist.md#specialized-type-fill-and-compound-shape-checks) cover font fallback, clean face-interior sampling, and face-specific line treatment.
+
+Keep the reference crops, acceptance tolerances, and first full export fixed across revisions. Work through the failing rows on each full export, and recheck nearby and previously passing regions. Use local evidence to clear each row, including clean fill samples, ink profiles, or measured line cross-sections.
+
+Include dimension captions and axis labels in typography preflight. Freeze measured styles only after the delivery renderer reproduces the individual labels and the complete representative compound shape within the recorded tolerances. Resolve failing sample rows before assembling the first full export where the source supports a correction.
+
+After every edit, regenerate the actual delivery artifact. Compare registered, same-scale crops against the source, following the inventory from source to export so omissions are visible. Record the source and export crop paths and pass/fail evidence per item. Reopen failed rows, re-export, and recheck the affected and neighboring rows. An unverified critical item keeps the fidelity claim open. Source code and intermediate previews do not establish visual acceptance.
+
 ## Export Policy
 
 Vector submission (journal/IEEE) exports PDF (or SVG) explicitly. Without Desktop, generate a diagrams.net URL and report the missing export honestly:
@@ -142,6 +159,20 @@ node ../drawio/scripts/runtime/diagrams-net-url.js figure.drawio
 ## Style Presets
 
 Use overlay-specific user presets first (`~/.drawio-academic-skills/styles/`), then sibling base bundled presets (`../drawio/styles/built-in/`). Never mutate bundled base presets; copy into the user preset directory before editing or defaulting.
+
+## Final export measurements
+
+Before drawing, record the mode, reference revision, target width, exact editable labels (including duplicates), critical regions, font faces and tolerances. Explicit source typography overrides default font choices. Read the measurement section in `references/docs/academic-export-checklist.md`. From this skill directory run `python3 ../drawio/scripts/qa/figure_qa.py manifest.json` on the final exports. Keep the report with the revision.
+
+- `replicate` compares the frozen reference at identical scale. Do not silently improve it.
+- `refine` records authorized changes and compares changed regions against the approved new target. Recheck unchanged regions against the previous version.
+- `publication` additionally requires physical width, font size, stroke, contrast and a page-size proof. Report assumed widths explicitly.
+
+Inspect Chinese, Latin, formulas, dashed frames, dividers, arrow junctions and dense labels separately. Verify draw.io text after reopening and export SVG/PDF/PNG from the same revision. A failing, missing or unmeasured required check blocks a full pass. Correct the source and repeat the entire affected set. Never relax a threshold after seeing the result to claim success.
+
+### Editable Desktop compensation
+
+For editable flat replicas, follow the compensation procedure in `references/docs/academic-export-checklist.md`. Run `compensate.py` for bounded native baseline, canvas and matrix trials. Check retained exports and report direct Desktop results separately from optional reference-assisted `register-desktop.py` results. Preserve editable objects and all original files.
 
 ## Quality Gate
 

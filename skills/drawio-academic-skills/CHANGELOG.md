@@ -1,5 +1,15 @@
 # Changelog — drawio academic skills overlay
 
+## Unreleased
+
+- Add editable Desktop compensation trials and separate reference-assisted SVG registration.
+
+- Add final export measurements for font fidelity, label clearance, publication scale, render consistency and editable text.
+
+## 2.8.1 (2026-12-07)
+
+- **Replication defect acceptance loop**: each discrepancy now has a source-region appearance criterion, same-scale final-export crop comparison, and recorded pass/fail result; formula defects include a dedicated layout checklist.
+
 ## 2.8.0 (2026-08-24)
 
 ### Raster audit gate
@@ -10,6 +20,8 @@
   Draw.io Base Skill. Overlay docs: `publication-overlay.md`.
 
 ## Unreleased
+
+- Add editable Desktop compensation trials and separate reference-assisted SVG registration.
 
 ### Playbook example index and slimmer entrypoint
 
