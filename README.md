@@ -1,5 +1,7 @@
 # Draw.io Skill
 
+[四库统一版本清单](VERSIONS.md) · [EVCS 主仓库（私有）](https://github.com/CDUTAKL/EVCS-StationGraph-EventResidual/tree/main)
+
 [![Deploy Docs](https://github.com/bahayonghang/drawio-skills/actions/workflows/deploy-docs.yml/badge.svg)](https://github.com/bahayonghang/drawio-skills/actions/workflows/deploy-docs.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://spdx.org/licenses/MIT.html)
 
