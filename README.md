@@ -2,14 +2,14 @@
 
 [四库统一版本清单](VERSIONS.md) · [EVCS 主仓库（私有）](https://github.com/CDUTAKL/EVCS-StationGraph-EventResidual/tree/main)
 
-[![Deploy Docs](https://github.com/bahayonghang/drawio-skills/actions/workflows/deploy-docs.yml/badge.svg)](https://github.com/bahayonghang/drawio-skills/actions/workflows/deploy-docs.yml)
+[![Deploy Docs](https://github.com/CDUTAKL/drawio-skills/actions/workflows/deploy-docs.yml/badge.svg)](https://github.com/CDUTAKL/drawio-skills/actions/workflows/deploy-docs.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://spdx.org/licenses/MIT.html)
 
 > **Important**: Draw.io Skill is a **YAML-first, offline-first base workflow**. The default path is local generation through `YAML/CLI -> .drawio` plus a **300dpi PNG** via draw.io Desktop (standalone SVG fallback without Desktop). Keep sidecars in a work directory. The [next-ai-draw-io](https://github.com/DayuanJiang/next-ai-draw-io) MCP server (`@next-ai-drawio/mcp-server`) is optional **live refinement** for the base skill only, not a hard dependency.
 >
 > **Recommendation for Diagram Replication**: For replicating draw.io diagrams, using the `dev` branch of [drawio-scientific-illustrator](https://github.com/bahayonghang/drawio-scientific-illustrator/tree/dev) produces significantly better results than using this skills package.
 
-[English](./README.md) | [中文文档](./README_CN.md) | [Documentation](https://bahayonghang.github.io/drawio-skills/)
+[English](./README.md) | [中文文档](./README_CN.md) | [Documentation](https://cdutakl.github.io/drawio-skills/)
 
 Draw.io Skill is a YAML-first draw.io authoring system for engineering diagrams, network diagrams, structured redraws, Mermaid/CSV conversion, and imported `.drawio` files. Publication-facing work is handled by an Academic Overlay that depends on the sibling base skill instead of copying its runtime.
 
@@ -83,7 +83,7 @@ Other hosts (Grok Build, Kimi Code, OMP) use the native paths in the [harness ma
 ### Standard Base Skill Installation
 
 ```bash
-npx skills add bahayonghang/drawio-skills
+npx skills add CDUTAKL/drawio-skills
 ```
 
 Restart your client after installation so it reloads the skills. Then verify **actual discovery** in a fresh session: the client must report the loaded `SKILL.md` absolute path and `version`. Copying files or opening them by path is not a discovery proof.
@@ -297,17 +297,17 @@ The shipped postprocess operations are exactly `mermaid`, `explain`, `relabel`, 
 
 ## Documentation
 
-- [Getting Started](https://bahayonghang.github.io/drawio-skills/guide/getting-started)
-- [Workflows](https://bahayonghang.github.io/drawio-skills/guide/workflows)
-- [Config and IaC Importers](https://bahayonghang.github.io/drawio-skills/guide/config-importers)
-- [Code Relationship Importers](https://bahayonghang.github.io/drawio-skills/guide/code-importers)
-- [Live Snapshots and Drift](https://bahayonghang.github.io/drawio-skills/guide/live-drift)
-- [Multi-page Bundles](https://bahayonghang.github.io/drawio-skills/guide/multi-page)
-- [Postprocess Suite](https://bahayonghang.github.io/drawio-skills/guide/postprocess)
-- [Upstream Capability Map](https://bahayonghang.github.io/drawio-skills/api/upstream-capability-map)
-- [CLI Tool](https://bahayonghang.github.io/drawio-skills/guide/cli)
-- [Optional MCP Tools](https://bahayonghang.github.io/drawio-skills/api/mcp-tools)
-- [Examples](https://bahayonghang.github.io/drawio-skills/examples/)
+- [Getting Started](https://cdutakl.github.io/drawio-skills/guide/getting-started)
+- [Workflows](https://cdutakl.github.io/drawio-skills/guide/workflows)
+- [Config and IaC Importers](https://cdutakl.github.io/drawio-skills/guide/config-importers)
+- [Code Relationship Importers](https://cdutakl.github.io/drawio-skills/guide/code-importers)
+- [Live Snapshots and Drift](https://cdutakl.github.io/drawio-skills/guide/live-drift)
+- [Multi-page Bundles](https://cdutakl.github.io/drawio-skills/guide/multi-page)
+- [Postprocess Suite](https://cdutakl.github.io/drawio-skills/guide/postprocess)
+- [Upstream Capability Map](https://cdutakl.github.io/drawio-skills/api/upstream-capability-map)
+- [CLI Tool](https://cdutakl.github.io/drawio-skills/guide/cli)
+- [Optional MCP Tools](https://cdutakl.github.io/drawio-skills/api/mcp-tools)
+- [Examples](https://cdutakl.github.io/drawio-skills/examples/)
 
 ## Development
 

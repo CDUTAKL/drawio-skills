@@ -1,14 +1,13 @@
 # Draw.io Skill
 
-[![Deploy Docs](https://github.com/bahayonghang/drawio-skills/actions/workflows/deploy-docs.yml/badge.svg)](https://github.com/bahayonghang/drawio-skills/actions/workflows/deploy-docs.yml)
-[![Deploy Docs (Push)](https://github.com/bahayonghang/drawio-skills/actions/workflows/deploy-docs-push.yml/badge.svg)](https://github.com/bahayonghang/drawio-skills/actions/workflows/deploy-docs-push.yml)
+[![Deploy Docs](https://github.com/CDUTAKL/drawio-skills/actions/workflows/deploy-docs.yml/badge.svg)](https://github.com/CDUTAKL/drawio-skills/actions/workflows/deploy-docs.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://spdx.org/licenses/MIT.html)
 
 > **重要说明**：Draw.io Skill 是 **YAML-first、离线优先的 Base 工作流**。默认路径是 `YAML/CLI -> .drawio`，再由 draw.io Desktop 给出 **300dpi PNG**（无 Desktop 时独立 SVG fallback）。sidecar 放在工作目录。[next-ai-draw-io](https://github.com/DayuanJiang/next-ai-draw-io) MCP 服务（`@next-ai-drawio/mcp-server`）只作为 Base Skill 的可选浏览器精修层，不是硬依赖。
 >
 > **图表复刻推荐**：对于复刻 draw.io 图表的需求，推荐使用 [drawio-scientific-illustrator](https://github.com/bahayonghang/drawio-scientific-illustrator/tree/dev) 的 `dev` 分支，其复刻效果显著优于使用本 skill 库。
 
-[English](./README.md) | [中文文档](./README_CN.md) | [在线文档](https://bahayonghang.github.io/drawio-skills/zh/)
+[English](./README.md) | [中文文档](./README_CN.md) | [在线文档](https://cdutakl.github.io/drawio-skills/zh/)
 
 Draw.io Skill 是一个 YAML-first 的 draw.io 图表系统，覆盖工程图、网络拓扑、结构化重绘、Mermaid/CSV 转换和已有 `.drawio` 导入。论文或出版场景由 Academic Overlay 处理；它依赖 sibling Base，而不是复制一份底层 runtime。
 
@@ -82,7 +81,7 @@ Academic Overlay 只使用前两条路径。它不创建、不要求、不路由
 ### 标准 Base Skill 安装
 
 ```bash
-npx skills add bahayonghang/drawio-skills
+npx skills add CDUTAKL/drawio-skills
 ```
 
 安装后重启客户端，让 skill 被重新加载。然后在**新会话**里核实实际发现：客户端必须报出已加载的 `SKILL.md` 绝对路径和 `version`。复制文件或按路径打开不等于发现证明。
@@ -295,17 +294,17 @@ node skills/drawio/scripts/cli.js skills/drawio/references/examples/vendor-devic
 
 ## 文档入口
 
-- [快速开始](https://bahayonghang.github.io/drawio-skills/zh/guide/getting-started)
-- [工作流概览](https://bahayonghang.github.io/drawio-skills/zh/guide/workflows)
-- [配置与 IaC 导入器](https://bahayonghang.github.io/drawio-skills/zh/guide/config-importers)
-- [代码关系导入器](https://bahayonghang.github.io/drawio-skills/zh/guide/code-importers)
-- [运行态快照与漂移](https://bahayonghang.github.io/drawio-skills/zh/guide/live-drift)
-- [多页 Bundle](https://bahayonghang.github.io/drawio-skills/zh/guide/multi-page)
-- [Postprocess 套件](https://bahayonghang.github.io/drawio-skills/zh/guide/postprocess)
-- [上游能力映射](https://bahayonghang.github.io/drawio-skills/zh/api/upstream-capability-map)
-- [CLI 工具](https://bahayonghang.github.io/drawio-skills/zh/guide/cli)
-- [可选 MCP 工具](https://bahayonghang.github.io/drawio-skills/zh/api/mcp-tools)
-- [示例](https://bahayonghang.github.io/drawio-skills/zh/examples/)
+- [快速开始](https://cdutakl.github.io/drawio-skills/zh/guide/getting-started)
+- [工作流概览](https://cdutakl.github.io/drawio-skills/zh/guide/workflows)
+- [配置与 IaC 导入器](https://cdutakl.github.io/drawio-skills/zh/guide/config-importers)
+- [代码关系导入器](https://cdutakl.github.io/drawio-skills/zh/guide/code-importers)
+- [运行态快照与漂移](https://cdutakl.github.io/drawio-skills/zh/guide/live-drift)
+- [多页 Bundle](https://cdutakl.github.io/drawio-skills/zh/guide/multi-page)
+- [Postprocess 套件](https://cdutakl.github.io/drawio-skills/zh/guide/postprocess)
+- [上游能力映射](https://cdutakl.github.io/drawio-skills/zh/api/upstream-capability-map)
+- [CLI 工具](https://cdutakl.github.io/drawio-skills/zh/guide/cli)
+- [可选 MCP 工具](https://cdutakl.github.io/drawio-skills/zh/api/mcp-tools)
+- [示例](https://cdutakl.github.io/drawio-skills/zh/examples/)
 
 ## 开发与验证
 

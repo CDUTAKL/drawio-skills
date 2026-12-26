@@ -12,7 +12,7 @@ The Academic Overlay requires sibling `../drawio` and uses its CLI. It does not 
 ## 2. Install
 
 ```bash
-npx skills add bahayonghang/drawio-skills
+npx skills add CDUTAKL/drawio-skills
 ```
 
 Restart the client after installation. Manual installs must keep `drawio` and `drawio-academic-skills` in the same skills directory.

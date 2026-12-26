@@ -78,8 +78,9 @@ Automatically builds and deploys when you publish a new release:
 
 **Check permissions:**
 
-1. Go to **Settings** → **Actions** → **General**
-2. Under **Workflow permissions**, select **Read and write permissions**
+1. Check that **Settings** → **Pages** uses GitHub Actions.
+2. Under **Settings** → **Environments** → **github-pages**, check that the release tag is allowed to deploy. A branch-only rule for `main` excludes tags.
+3. Keep repository defaults read-only. Only the deployment job needs Pages and OIDC write permissions.
 
 ### Documentation Not Updating
 

@@ -29,7 +29,7 @@ API 网关
 - 监控（Prometheus、Grafana）
 ```
 
-**示例文件：** <https://github.com/bahayonghang/drawio-skills/blob/main/examples/ecommerce-microservices.drawio>
+**示例文件：** <https://github.com/CDUTAKL/drawio-skills/blob/main/examples/ecommerce-microservices.drawio>
 
 **架构层次：**
 

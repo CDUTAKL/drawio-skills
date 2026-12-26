@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress'
+import { version } from '../../package.json'
 
 const englishNav = [
   { text: 'Start', link: '/guide/getting-started' },
@@ -7,7 +8,7 @@ const englishNav = [
   { text: 'Authoring', link: '/guide/design-system' },
   { text: 'CLI & Delivery', link: '/guide/cli' },
   { text: 'Examples', link: '/examples/' },
-  { text: 'GitHub', link: 'https://github.com/bahayonghang/drawio-skills' }
+  { text: 'GitHub', link: 'https://github.com/CDUTAKL/drawio-skills' }
 ]
 
 const englishSidebar = [
@@ -86,7 +87,7 @@ const chineseNav = [
   { text: '图表编写', link: '/zh/guide/design-system' },
   { text: 'CLI 与交付', link: '/zh/guide/cli' },
   { text: '示例', link: '/zh/examples/' },
-  { text: 'GitHub', link: 'https://github.com/bahayonghang/drawio-skills' }
+  { text: 'GitHub', link: 'https://github.com/CDUTAKL/drawio-skills' }
 ]
 
 const chineseSidebar = [
@@ -165,13 +166,13 @@ export default defineConfig({
   lastUpdated: true,
   cleanUrls: true,
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/drawio-skills/logo.svg' }],
     ['meta', { name: 'theme-color', content: '#2563EB' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:locale', content: 'en' }],
     ['meta', { property: 'og:title', content: 'Draw.io Skill' }],
     ['meta', { property: 'og:site_name', content: 'Draw.io Skill' }],
-    ['meta', { property: 'og:url', content: 'https://bahayonghang.github.io/drawio-skills/' }]
+    ['meta', { property: 'og:url', content: 'https://cdutakl.github.io/drawio-skills/' }]
   ],
   locales: {
     root: {
@@ -197,9 +198,9 @@ export default defineConfig({
         sidebar: chineseSidebar
       }
     },
-    socialLinks: [{ icon: 'github', link: 'https://github.com/bahayonghang/drawio-skills' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/CDUTAKL/drawio-skills' }],
     footer: {
-      message: 'Draw.io Skill v2.7.0 documentation.',
+      message: `Draw.io Skill <a href="https://github.com/CDUTAKL/drawio-skills/releases/tag/v${version}">v${version}</a>`,
       copyright: 'Copyright © 2024-present'
     }
   }

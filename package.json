@@ -1,6 +1,6 @@
 {
   "name": "drawio-skills",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "description": "A desktop-first Draw.io skill with YAML DSL, offline sidecars, and optional live browser editing.",
   "type": "module",
   "scripts": {
@@ -15,15 +15,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bahayonghang/drawio-skills.git"
+    "url": "git+https://github.com/CDUTAKL/drawio-skills.git"
   },
   "keywords": [],
   "author": "",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/bahayonghang/drawio-skills/issues"
+    "url": "https://github.com/CDUTAKL/drawio-skills/issues"
   },
-  "homepage": "https://github.com/bahayonghang/drawio-skills#readme",
+  "homepage": "https://github.com/CDUTAKL/drawio-skills#readme",
   "devDependencies": {
     "markdownlint-cli": "^0.47.0",
     "prettier": "^3.8.1",

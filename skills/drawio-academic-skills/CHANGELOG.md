@@ -6,6 +6,10 @@
 
 - Add final export measurements for font fidelity, label clearance, publication scale, render consistency and editable text.
 
+## 2.9.1 (2026-12-26)
+
+- Run editable typography checks on Ubuntu and Windows pull requests and before publishing the documentation. The overlay still requires the sibling base skill.
+
 ## 2.9.0 (2026-12-26)
 
 - Document the mixed-script and formula calibration workflow, including reference coverage, final export comparisons, font checks and editable source verification.

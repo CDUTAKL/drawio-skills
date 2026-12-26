@@ -24,7 +24,7 @@ npx --version
 ## 推荐安装方式
 
 ```bash
-npx skills add bahayonghang/drawio-skills
+npx skills add CDUTAKL/drawio-skills
 ```
 
 这会把仓库 skill set 安装到当前客户端集成对应的技能目录。重启客户端后，在**新会话**里核实实际发现：客户端必须报出已加载的 `SKILL.md` 绝对路径和 `version`。复制文件或按路径打开不等于发现证明。
@@ -39,7 +39,7 @@ npx skills add bahayonghang/drawio-skills
 ### 1. 克隆仓库
 
 ```bash
-git clone https://github.com/bahayonghang/drawio-skills.git
+git clone https://github.com/CDUTAKL/drawio-skills.git
 cd drawio-skills
 ```
 

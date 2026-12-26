@@ -24,7 +24,7 @@ npx --version
 ## Recommended Install
 
 ```bash
-npx skills add bahayonghang/drawio-skills
+npx skills add CDUTAKL/drawio-skills
 ```
 
 This installs the repository skill set into the skill directory for the current client integration. Restart the client, then verify **actual discovery** in a fresh session: the client must report the loaded `SKILL.md` absolute path and `version`. Copying files or opening them by path is not a discovery proof.
@@ -39,7 +39,7 @@ This installs the repository skill set into the skill directory for the current 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/bahayonghang/drawio-skills.git
+git clone https://github.com/CDUTAKL/drawio-skills.git
 cd drawio-skills
 ```
 

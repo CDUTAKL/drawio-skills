@@ -29,7 +29,7 @@ Infrastructure:
 - Monitoring (Prometheus, Grafana)
 ```
 
-**Example File:** <https://github.com/bahayonghang/drawio-skills/blob/main/examples/ecommerce-microservices.drawio>
+**Example File:** <https://github.com/CDUTAKL/drawio-skills/blob/main/examples/ecommerce-microservices.drawio>
 
 **Architecture Layers:**
 
