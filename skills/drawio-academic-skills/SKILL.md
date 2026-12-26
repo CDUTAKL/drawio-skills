@@ -1,6 +1,6 @@
 ---
 name: drawio-academic-skills
-version: "2.8.1"
+version: "2.9.0"
 description: "Publication-figure overlay for draw.io. Use instead of drawio whenever the diagram is for a paper, thesis, dissertation, journal, conference, IEEE/ACM submission, manuscript, camera-ready, Word/LaTeX figure, or other publication. Applies venue, figure-type, color, caption/legend, formula, and paper-readability gates for architecture, workflow, roadmap, network-topology, and replicated paper figures."
 license: MIT
 homepage: https://github.com/bahayonghang/drawio-skills
@@ -196,7 +196,9 @@ End with a concise report: deliverables with paths; intermediate work directory 
 
 For 可编辑PPT、在PPT里修改论文图、PowerPoint or PPTX editing requests, use the sibling base scripts/academic/editable_pptx.py exporter. Choose approved revision by content. Prefer the most recent editable SVG when an older draw.io differs. Preserve original files. From this skill directory run
 
-    python3 ../drawio/scripts/academic/editable_pptx.py result.pptx input.svg other.drawio
+```sh
+python3 ../drawio/scripts/academic/editable_pptx.py result.pptx input.svg other.drawio
+```
 
 Requires python-pptx 1.x, lxml, fonttools and Pillow. One 16:9 slide per input. Check the first page only of each draw.io input or split multipage files before conversion. Supported subset covers flat basic mxGraph rectangles, labels, triangles and explicit point edges, basic SVG text, rectangles, circles, straight paths and simple two-stop gradients. Check for unsupported features before use. Special stencils, implicit routes, nested transforms, clipping, HTML math, images and curves require a dedicated conversion. Never claim full fidelity for these. Connectors are editable line segments, not bound to moving nodes. Formulas are text components, not Office equations. Dense matrices use separate shapes.
 
@@ -206,6 +208,12 @@ Reopen, count native text, shapes and connectors, test an edit on a temporary co
 
 For native editable figures require an approved matching PNG beside each SVG or drawio. Use a fresh output directory and the following command from the skill directory. Keep the latest revision by content. Python dependencies also include numpy and PyMuPDF. LibreOffice soffice must be on PATH.
 
-    python3 ../drawio/scripts/academic/pptx_loop.py new-review figure.svg another.drawio
+```sh
+python3 ../drawio/scripts/academic/pptx_loop.py new-review figure.svg another.drawio
+```
 
 The exporter maps Chinese using localized macOS family names, Latin and math runs using the source face and italic style, and disables theme and object shadows. Confirm the intended faces on the target OS. The reviewer checks Chinese PDF spans for unapproved fallback, flags package shadows, edits native objects in memory, and estimates bounded vertical shifts from reference bands. Review actual symbols, missing characters, rotated labels, font weights and connectivity manually. Use the rendered results, not only font metadata. Compare 1920×1080 mean absolute grayscale error and visual appearance. Retain the better render if correction regresses a page. Never describe the error as percent fidelity. The input must be one diagram per file with matching aspect and exact PNG crop. Keep original files and report renderer differences. Never distribute font files without permission.
+
+### Mixed-script and formula calibration
+
+For academic replication with editable draw.io and PPTX, check 中英文混排、公式上下标、字体回退 on final exports. For matched flat sources run [editable typography calibration](references/docs/editable-type-calibration.md) before delivery. Record expected mixed labels, paired bases and scripts, actual fonts and reference bounds before editing. Inspect coverage before interpreting aggregate scores. Measure with OpenCV, lock the anchors, compare native renderers separately, retain each better label, then export the selected documents again. Reopen and verify editability and typography. Flag skipped labels, glyph substitutions, line collisions and target platforms still needing visual review.
