@@ -1,0 +1,7 @@
+# Test-only tools for the recipe checks and editable slide / calibration tests.
+rust-just==1.60.0
+python-pptx==1.0.2
+fonttools==4.63.0
+numpy>=2.0,<3
+opencv-python-headless>=4.10,<6
+PyMuPDF>=1.25,<2

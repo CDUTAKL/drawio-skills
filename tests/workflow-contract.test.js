@@ -351,6 +351,15 @@ test('consistent versions pass version:check without rewriting files', () => {
   }
 })
 
+function checkFullSuite(job) {
+  const steps = collectJobSteps(job)
+  const tools = steps.findIndex((step) => step.run?.includes('tests/requirements-ci.txt'))
+  const calibration = steps.findIndex((step) => step.run?.includes('test_calibrate_type.py'))
+  const gate = steps.findIndex((step) => step.run === 'npm run ci')
+  assert.ok(tools >= 0 && tools < calibration && calibration < gate)
+  assert.equal(steps[gate].env.DRAWIO_TEST_CODE_PARSERS, '1')
+}
+
 test('quality workflow is a read-only pull_request gate', () => {
   const text = readFileSync(QUALITY_WORKFLOW, 'utf8')
   const workflow = parseYaml(text)
@@ -366,6 +375,7 @@ test('quality workflow is a read-only pull_request gate', () => {
   assert.doesNotMatch(text, /continue-on-error:\s*true/)
 
   const job = workflow.jobs.quality
+  checkFullSuite(job)
   assert.deepEqual(job.strategy.matrix.os, ['ubuntu-latest', 'windows-latest'])
   assert.equal(job.permissions, undefined)
 
@@ -398,6 +408,8 @@ test('deploy workflow stays release-only and reuses the quality gate', () => {
   assert.doesNotMatch(text, /createComment/)
 
   const { build, deploy } = workflow.jobs
+  checkFullSuite(build)
+  assert.equal(deploy.needs, 'build')
   assert.equal(build.permissions, undefined)
   assert.equal(deploy.permissions.pages, 'write')
   assert.equal(deploy.permissions['id-token'], 'write')

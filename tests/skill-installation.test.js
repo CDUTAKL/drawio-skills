@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { realpathSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -168,7 +168,8 @@ test('installed base skill keeps YAML working when optional parsers are disconne
 })
 
 test('installed same-source copy keeps current SKILL version and compose import', () => {
-  const tempRoot = mkdtempSync(join(tmpdir(), 'drawio-skill-same-source-'))
+  // Child process.cwd() resolves symlinks such as /var -> /private/var on macOS.
+  const tempRoot = realpathSync(mkdtempSync(join(tmpdir(), 'drawio-skill-same-source-')))
   const installedSkill = join(tempRoot, 'installed', 'drawio')
   const inputFile = join(tempRoot, 'compose.yaml')
   const outputFile = join(tempRoot, 'output.drawio')

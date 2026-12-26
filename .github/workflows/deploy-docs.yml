@@ -1,53 +1,68 @@
 name: Deploy Documentation to GitHub Pages
 
 on:
-  # Trigger when a GitHub Release is published
   release:
-    types: [published]
+    types:
+      - published
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-# Allow only one concurrent deployment
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  # Build job
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Not needed if lastUpdated is not enabled
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v4
+      - name: Setup Python
+        id: setup-python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-      - name: Install dependencies
+      - name: Install locked npm dependencies
         run: npm ci
 
-      - name: Build with VitePress
-        run: npm run docs:build
+      - name: Install Python parser packages
+        run: python -m pip install -r skills/drawio/scripts/adapters/python/requirements.txt
+
+      - name: Install test tools
+        run: python -m pip install -r tests/requirements-ci.txt
+
+      - name: Check editable typography
+        run: python -B skills/drawio/scripts/academic/test_calibrate_type.py
+
+      - name: Run quality gate
+        run: npm run ci
+        env:
+          PYTHONUTF8: '1'
+          DRAWIO_TEST_CODE_PARSERS: '1'
+          DRAWIO_TEST_PYTHON: ${{ steps.setup-python.outputs.python-path }}
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/.vitepress/dist
 
-  # Deployment job
   deploy:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -55,6 +70,9 @@ jobs:
     runs-on: ubuntu-latest
     name: Deploy
     steps:
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
