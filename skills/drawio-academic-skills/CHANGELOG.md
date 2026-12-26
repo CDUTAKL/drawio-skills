@@ -6,6 +6,10 @@
 
 - Add final export measurements for font fidelity, label clearance, publication scale, render consistency and editable text.
 
+## 2.9.0 (2026-12-26)
+
+- Document the mixed-script and formula calibration workflow, including reference coverage, final export comparisons, font checks and editable source verification.
+
 ## 2.8.1 (2026-12-07)
 
 - **Replication defect acceptance loop**: each discrepancy now has a source-region appearance criterion, same-scale final-export crop comparison, and recorded pass/fail result; formula defects include a dedicated layout checklist.

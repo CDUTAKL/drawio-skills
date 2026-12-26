@@ -5,6 +5,10 @@ Format follows Keep a Changelog; this project uses date-based entries.
 This is the repository-level summary; authoritative per-skill detail lives in
 `skills/drawio/CHANGELOG.md` and `skills/drawio-academic-skills/CHANGELOG.md`.
 
+## 2.9.0 (2026-12-26)
+
+- Add editable typography calibration for draw.io and PowerPoint figures. Measure mixed-script spacing and math scripts against a reference PNG, then verify both exports independently.
+
 ## 2.8.1 (2026-12-07)
 
 - **Replication defect acceptance loop**: each discrepancy now has a source-region appearance criterion, same-scale final-export crop comparison, and recorded pass/fail result; formula defects include a dedicated layout checklist.

@@ -75,6 +75,8 @@ test('drawio-academic-skills: overlay shape depends on sibling base without copi
   assert.doesNotMatch(skillText, /mcp-tools\.md/)
   assert.match(skillText, /## Source Understanding/)
   assert.match(skillText, /## Diagram Plan Gate/)
+  assert.match(skillText, /editable-type-calibration\.md/)
+  assert.equal(existsSync(resolve(BASE_DIR, 'scripts/academic/calibrate_type.py')), true)
   assert.match(skillText, /## Optional Image Preview/)
   assert.match(skillText, /external image-generation previews as optional concept previews only/)
   assert.match(publicationOverlayText, /## Research Evidence Chain/)
@@ -93,6 +95,7 @@ test('drawio-academic-skills: overlay shape depends on sibling base without copi
   assert.deepEqual(overlayRefs, [
     'docs/academic-export-checklist.md',
     'docs/academic-figure-playbook.md',
+    'docs/editable-type-calibration.md',
     'docs/publication-overlay.md',
     'examples/ablation-study-pipeline.yaml',
     'examples/ieee-network-paper.yaml',
