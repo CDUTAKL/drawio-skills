@@ -1,0 +1,54 @@
+name: Quality
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Quality
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Python
+        id: setup-python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install locked npm dependencies
+        run: npm ci
+
+      - name: Install Python parser packages
+        run: python -m pip install -r skills/drawio/scripts/adapters/python/requirements.txt
+
+      - name: Install test tools
+        run: python -m pip install -r tests/requirements-ci.txt
+
+      - name: Check editable typography
+        run: python -B skills/drawio/scripts/academic/test_calibrate_type.py
+
+      - name: Run quality gate
+        run: npm run ci
+        env:
+          PYTHONUTF8: '1'
+          DRAWIO_TEST_CODE_PARSERS: '1'
+          DRAWIO_TEST_PYTHON: ${{ steps.setup-python.outputs.python-path }}

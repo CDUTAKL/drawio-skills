@@ -194,14 +194,7 @@ test('CLI: --visual-preview reports SVG fallback without claiming a PNG', (t) =>
   const outputFile = resolve(tempDir, 'preview.png')
   const fallbackFile = resolve(tempDir, 'preview.svg')
   writeFileSync(outputFile, 'stale preview')
-  const env = {
-    SystemRoot: process.env.SystemRoot,
-    TEMP: process.env.TEMP,
-    TMP: process.env.TMP,
-    ProgramFiles: tempDir,
-    LOCALAPPDATA: tempDir,
-    PATH: ''
-  }
+  const env = { ...process.env, DRAWIO_DISABLE_DESKTOP: '1' }
 
   const result = runCliResult(['-', outputFile, '--visual-preview'], {
     input: 'nodes:\n  - id: A\n    label: Preview fallback\n',
@@ -211,6 +204,9 @@ test('CLI: --visual-preview reports SVG fallback without claiming a PNG', (t) =>
   assert.equal(result.status, 0, result.stderr)
   assert.equal(existsSync(outputFile), false)
   assert.equal(existsSync(fallbackFile), true)
+  const svg = readFileSync(fallbackFile, 'utf8')
+  assert.match(svg, /<svg[\s>]/)
+  assert.match(svg, /Preview fallback/)
   assert.match(result.stderr, /no PNG vision-preview was produced/i)
   assert.match(result.stderr, /fell back to SVG/i)
 })

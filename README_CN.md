@@ -30,7 +30,7 @@ Draw.io Skill 是一个 YAML-first 的 draw.io 图表系统，覆盖工程图、
 ## 功能特性
 
 - **YAML-first 产物包**：统一维护 `.drawio`、`.spec.yaml`、`.arch.json`，便于本地重复编辑。默认**最终**交付是 `.drawio` 加 300dpi PNG（无 Desktop 时独立 SVG fallback）。
-- **桌面感知导出**：有 draw.io Desktop 时，可额外导出 PNG、PDF、JPG 和 embedded `.drawio.svg`。
+- **桌面感知导出**：有 draw.io Desktop 时，可额外导出 PNG、PDF、JPG 和 embedded `.drawio.svg`。 单次运行 CLI 时设置 `DRAWIO_DISABLE_DESKTOP=1`，即可在已安装 draw.io 的电脑上跳过桌面端探测，验证独立 SVG 回退。
 - **可选浏览器精修**：只在 Base Skill 需要浏览器精修时配置 next-ai MCP；Academic Overlay 保持离线。
 - **3 条核心路线**：`create`、`edit`、`replicate`。
 - **7 个内置主题**：`tech-blue`、`academic`、`academic-color`、`nature`、`dark`、`arch-dark`、`high-contrast`。其中 `arch-dark` 为架构图设计语言主题，改编自 architecture-diagram-generator（MIT，Cocoon AI）。

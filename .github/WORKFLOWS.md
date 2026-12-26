@@ -2,20 +2,20 @@
 
 This directory contains GitHub Actions workflows for the Draw.io Skills project.
 
-## Workflows
+## Pull request quality checks
 
-### 1. Deploy Documentation
+[Quality](workflows/ci.yml) runs on pull requests with read-only access to repository contents.
+Ubuntu and Windows each install locked npm dependencies and the parser and test packages.
+Both jobs run the editable typography tests and the same npm quality gate.
+Checkout does not persist credentials. No publishing credentials are needed.
 
-**File:** `deploy-docs.yml`
+## Release documentation deployment
 
-**Trigger:** When a GitHub Release is published
-
-**Purpose:** Automatically builds and deploys documentation to GitHub Pages when a new release is published.
-
-**Usage:**
-1. Publish a new release on GitHub
-2. The workflow will automatically trigger
-3. Documentation will be built and deployed to GitHub Pages
+[Deploy Documentation](workflows/deploy-docs.yml) runs when a GitHub Release is published.
+Enable GitHub Actions as the source in the repository's Pages settings.
+The read-only build job runs the same checks as the pull request workflow before uploading
+the documentation artifact from `docs/.vitepress/dist`. Only the dependent deployment job
+has Pages and OIDC write permissions. Pull requests and ordinary pushes cannot deploy.
 
 ## GitHub Pages Setup
 
@@ -38,19 +38,6 @@ export default defineConfig({
 })
 ```
 
-### 3. Verify Permissions
-
-Ensure the workflow has the necessary permissions:
-
-- Go to **Settings** → **Actions** → **General**
-- Under **Workflow permissions**, select **Read and write permissions**
-
-## Deployment Trigger
-
-Documentation deployment is triggered by releases:
-
-Publish a GitHub Release to deploy documentation.
-
 ## Troubleshooting
 
 ### Build Fails
@@ -58,8 +45,8 @@ Publish a GitHub Release to deploy documentation.
 If the build fails, check:
 
 1. **Dependencies:** Ensure `package.json` and `package-lock.json` are up to date
-2. **Node version:** The workflow uses Node 20
-3. **Build command:** Verify `npm run docs:build` works locally
+2. **Node version:** The workflows use Node 24
+3. **Build command:** Run the full checks below
 
 ### Deployment Fails
 
@@ -77,36 +64,23 @@ If documentation doesn't update after deployment:
 2. **Wait a few minutes** for GitHub Pages to propagate changes
 3. **Check workflow logs** for any errors
 
-## Local Testing
+## Run the checks locally
 
-Before pushing changes, test the documentation locally:
+Use Node 24 and an activated Python 3.12 virtual environment. From the repository root run
 
-```bash
-# Install dependencies
-npm install
-
-# Start development server
-npm run docs:dev
-
-# Build for production
-npm run docs:build
-
-# Preview production build
-npm run docs:preview
+```sh
+npm ci
+python -m pip install -r skills/drawio/scripts/adapters/python/requirements.txt -r tests/requirements-ci.txt
+export DRAWIO_TEST_PYTHON="$(python -c 'import sys; print(sys.executable)')"
+export DRAWIO_TEST_CODE_PARSERS=1
+export PYTHONUTF8=1
+python -B skills/drawio/scripts/academic/test_calibrate_type.py
+npm run ci
 ```
 
-Or use the justfile:
-
-```bash
-# Start development server
-just docs
-
-# Build for production
-just docs-build
-
-# Preview production build
-just docs-preview
-```
+The npm gate checks versions, Markdown, the default test suite, parser integrations and the
+documentation build. Verify that no test was skipped. The CLI fallback test disables Desktop
+discovery only in its own subprocess. Other exports keep their usual Desktop detection.
 
 ## Workflow Status
 
@@ -128,13 +102,13 @@ Add these badges to your README to show workflow status:
 
 - Workflows use `GITHUB_TOKEN` which is automatically provided by GitHub
 - No secrets or credentials need to be configured
-- Workflows have minimal permissions (read contents, write pages)
+- Builds use read-only access. Only the deployment job can write Pages and request an OIDC token.
 
 ## Contributing
 
 When modifying workflows:
 
 1. Test changes in a fork first
-2. Publish a test release for deployment testing
+2. Test the release trigger only when publication is authorized
 3. Document any new workflows in this README
 4. Follow GitHub Actions best practices

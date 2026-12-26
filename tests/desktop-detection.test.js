@@ -25,6 +25,20 @@ test('listDrawioDesktopCandidates prefers explicit DRAWIO_CMD when safe', () => 
   ])
 })
 
+test('explicit offline mode disables all probes without changing default discovery', () => {
+  for (const platform of ['darwin', 'linux', 'win32']) {
+    const env = { DRAWIO_CMD: 'drawio', DRAWIO_DISABLE_DESKTOP: '1' }
+    const fail = () => assert.fail('offline mode must not probe installed binaries')
+    assert.deepEqual(listDrawioDesktopCandidates({ platform, env }), [])
+    assert.equal(detectDrawioDesktop({ platform, env, exists: fail, probeCommand: fail }), null)
+    const enabled = { ...env, DRAWIO_DISABLE_DESKTOP: '0' }
+    assert.deepEqual(
+      listDrawioDesktopCandidates({ platform, env: enabled }),
+      listDrawioDesktopCandidates({ platform, env: { DRAWIO_CMD: 'drawio' } })
+    )
+  }
+})
+
 test('detectDrawioDesktop rejects suspicious DRAWIO_CMD values', () => {
   const detection = detectDrawioDesktop({
     platform: 'win32',

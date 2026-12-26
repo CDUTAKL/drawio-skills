@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 
 test('editable PPTX keeps text and lines and removes theme shadows', t => {
-  if (spawnSync('python3', ['-c', 'import pptx, lxml, PIL, fontTools']).status !== 0) {
+  const python = process.env.DRAWIO_TEST_PYTHON || 'python3'
+  if (!process.env.DRAWIO_TEST_PYTHON && spawnSync(python, ['-c', 'import pptx, lxml, PIL, fontTools']).status !== 0) {
     return t.skip('Optional PowerPoint dependencies unavailable')
   }
-  const result = spawnSync('python3', ['-B', '-c', `
+  const result = spawnSync(python, ['-B', '-c', `
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile

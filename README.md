@@ -31,7 +31,7 @@ Boundary rule: themes and shared execution primitives live in the base; academic
 ## Features
 
 - **YAML-first artifact bundle**: keep `.drawio`, `.spec.yaml`, and `.arch.json` aligned for repeatable local editing. Default **final** delivery is `.drawio` plus a 300dpi PNG (standalone SVG fallback without Desktop).
-- **Desktop-aware export**: use draw.io Desktop for PNG, PDF, JPG, and embedded `.drawio.svg` when available.
+- **Desktop-aware export**: use draw.io Desktop for PNG, PDF, JPG, and embedded `.drawio.svg` when available. Set `DRAWIO_DISABLE_DESKTOP=1` for a CLI invocation to skip Desktop discovery and exercise the standalone SVG fallback even on a machine with draw.io installed.
 - **Optional live refinement**: configure next-ai MCP only for base-skill browser refinement; academic overlay stays offline.
 - **3 core routes**: `create`, `edit`, and `replicate`.
 - **7 built-in themes**: `tech-blue`, `academic`, `academic-color`, `nature`, `dark`, `arch-dark`, `high-contrast`. `arch-dark` carries the architecture design language adapted from architecture-diagram-generator (MIT, Cocoon AI).
