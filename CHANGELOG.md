@@ -5,6 +5,11 @@ Format follows Keep a Changelog; this project uses date-based entries.
 This is the repository-level summary; authoritative per-skill detail lives in
 `skills/drawio/CHANGELOG.md` and `skills/drawio-academic-skills/CHANGELOG.md`.
 
+## 2.9.1 (2026-12-26)
+
+- Fix Desktop fallback tests across platforms and restore Ubuntu and Windows pull request checks.
+- Run the full quality checks before publishing documentation. Restrict Pages write access to deployment and point installation links to this fork.
+
 ## 2.9.0 (2026-12-26)
 
 - Add editable typography calibration for draw.io and PowerPoint figures. Measure mixed-script spacing and math scripts against a reference PNG, then verify both exports independently.

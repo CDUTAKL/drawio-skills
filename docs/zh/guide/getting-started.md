@@ -12,7 +12,7 @@ Academic Overlay 依赖 sibling `../drawio` 并使用其 CLI。它不复制 runt
 ## 2. 安装
 
 ```bash
-npx skills add bahayonghang/drawio-skills
+npx skills add CDUTAKL/drawio-skills
 ```
 
 安装后重启客户端。手工安装时，`drawio` 与 `drawio-academic-skills` 必须位于同一个 skills 目录。

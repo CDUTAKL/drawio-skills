@@ -1,5 +1,9 @@
 # Changelog — drawio base skill
 
+## 2.9.1 (2026-12-26)
+
+- Set `DRAWIO_DISABLE_DESKTOP=1` to test the SVG fallback even on hosts with Desktop installed. Normal discovery remains unchanged.
+
 ## 2.9.0 (2026-12-26)
 
 - Add `scripts/academic/calibrate_type.py` for matched single-page SVG, PNG, draw.io and PPTX sources. Save reference anchors, test per-renderer adjustments, roll back local regressions and report font and glyph warnings.

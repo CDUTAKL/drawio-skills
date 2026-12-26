@@ -48,7 +48,7 @@ Keep `.spec.yaml`, `.arch.json`, normalized YAML, and diagnostics in a project w
 ## Quick Start
 
 ```bash
-npx skills add bahayonghang/drawio-skills
+npx skills add CDUTAKL/drawio-skills
 ```
 
 ```text

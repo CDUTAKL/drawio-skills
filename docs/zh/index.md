@@ -48,7 +48,7 @@ features:
 ## 快速开始
 
 ```bash
-npx skills add bahayonghang/drawio-skills
+npx skills add CDUTAKL/drawio-skills
 ```
 
 ```text
