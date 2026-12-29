@@ -86,6 +86,41 @@ class Deck(unittest.TestCase):
         self.assertGreater(shapes[-1].height, shapes[-1].width)
         self.assertEqual(len(self.manifest[0]['endpoints']), 2)
 
+    def test_split_path_marks_only_first_and_last_vertices(self):
+        path = ('<path d="M260 120H330 M390 120H460" fill="none" stroke="#135A79" '
+                'stroke-width="2" marker-end="url(#tip)"/>')
+        outside = TIP.replace('refX="16"', 'refX="0"')
+        shapes = self.shapes(outside + path, libreoffice=True)
+        self.assertEqual([q.name for q in shapes if q.name.startswith('marker-')], ['marker-end'])
+        self.assertEqual(len(self.manifest[0]['endpoints']), 4)
+        self.assertAlmostEqual(shapes[-1].left, shapes[-2].end_x, delta=1)
+        shapes = self.shapes(outside + path.replace('marker-end=', 'marker-start="url(#tip)" marker-end='))
+        self.assertEqual([q.name for q in shapes if q.name.startswith('marker-')], ['marker-start','marker-end'])
+        self.assertAlmostEqual(shapes[1].left+shapes[1].width, shapes[0].begin_x, delta=1)
+        self.assertAlmostEqual(shapes[3].left, shapes[2].end_x, delta=1)
+
+    def test_center_roi_detects_missing_and_spurious_outward_marker(self):
+        self.shapes(LINE.format(''),libreoffice=True)
+        endpoints = self.manifest[0]['endpoints']
+        boxes = dict(endpoint_boxes(endpoints,6350))
+        self.assertEqual(boxes['end-center'],[1194,517,1240,563])
+        self.assertEqual(boxes['end'],[1171,517,1217,563])
+        bare = Image.new('RGB',(1920,1080),'white')
+        pen = ImageDraw.Draw(bare)
+        pen.rectangle((100,400,702,680),'#CFE7F2')
+        pen.line((702,540,1217,540),'#135A79',5)
+        arrow = bare.copy()
+        ImageDraw.Draw(arrow).polygon([(1217,522),(1258,540),(1217,558)],'#135A79')
+        self.assertTrue(inspect_frame(arrow,arrow,self.png,endpoints,6350)['passed'])
+        for a,b in [(bare,arrow),(arrow,bare)]:
+            check = inspect_frame(a,b,self.png,endpoints,6350)
+            self.assertFalse(check['passed'])
+            by_kind = {item['kind']:item for item in check['checks']}
+            self.assertTrue(by_kind['page']['passed'])
+            self.assertTrue(by_kind['end']['passed'])
+            self.assertFalse(by_kind['end-center']['passed'])
+            self.assertGreater(by_kind['end-center']['error'],.2)
+
     def test_marker_units_and_viewbox(self):
         marker = TIP.replace('userSpaceOnUse','strokeWidth').replace('orient=', 'viewBox="0 0 32 28" orient=')
         shapes = self.shapes(marker+LINE.format('marker-end="url(#tip)"'))

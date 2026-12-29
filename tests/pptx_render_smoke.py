@@ -11,6 +11,9 @@ from pptx_export_tests import SVG, TIP, LINE, GRAPH, EDGE, export, run
 
 BOXES = ('<rect x="40" y="60" width="220" height="120" fill="#CFE7F2"/>'
          '<rect x="460" y="60" width="220" height="120" fill="#A5D8CE"/>')
+OUTSIDE = BOXES.replace('x="460" y="60" width="220"', 'x="476" y="60" width="204"')
+SPLIT = ('<path d="M260 120H330 M390 120H460" fill="none" stroke="#135A79" '
+         'stroke-width="2" marker-end="url(#tip)"/>')
 MIXED = """
 <rect x="15" y="14" width="690" height="212" rx="12" fill="#F6F9FC" stroke="#9CB9D0"/>
 <text x="48" y="64" font-family="Arial" font-size="24" font-weight="bold" fill="#183D53">MRG<tspan>-GCN</tspan></text>
@@ -30,29 +33,36 @@ def smoke(directory):
     files = []
     for name, data in [('plain',BOXES+LINE.format('')),
                        ('arrow',BOXES+LINE.format('marker-end="url(#tip)"')),
-                       ('mixed',MIXED)]:
+                       ('mixed',MIXED),
+                       ('split',OUTSIDE+SPLIT),
+                       ('forward',OUTSIDE+LINE.format('marker-end="url(#tip)"'))]:
         svg = directory/(name+'.svg')
-        svg.write_text(SVG.format(TIP.replace('auto-start-reverse','auto')+data), encoding='utf8')
+        marker = TIP.replace('auto-start-reverse','auto')
+        if name in ('split','forward'):
+            marker = marker.replace('refX="16"','refX="0"')
+        svg.write_text(SVG.format(marker+data), encoding='utf8')
         subprocess.run(['rsvg-convert','-w','2160','-o',str(svg.with_suffix('.png')),str(svg)],check=True)
         files.append(svg)
     run(directory/'positive',files)
 
-    # 负例仅移除一个小箭头。整页误差应合格，局部必须失败并阻止文件晋升。
-    missing = directory/'missing.svg'
-    shutil.copyfile(files[0],missing)
-    shutil.copyfile(files[1].with_suffix('.png'),missing.with_suffix('.png'))
-    negative = directory/'negative'
-    try:
-        run(negative,[missing])
-    except ValueError as exc:
-        if 'No selected' not in str(exc):
-            raise
-    else:
-        raise AssertionError('Missing marker incorrectly accepted')
-    report = json.loads((negative/'qa.json').read_text(encoding='utf8'))
-    checks = report['rounds'][0]['pages'][0]['checks']
-    if not checks[0]['passed'] or checks[-1]['passed'] or list(negative.glob('selected.*')):
-        raise AssertionError('Expected global pass, endpoint failure and no accepted file')
+    # 负例只移除末箭头，分别覆盖箭头朝向线内及线外的情况。
+    for source, kind, name in [('arrow','end','negative'),('forward','end-center','negative-forward')]:
+        original = directory/(source+'.svg')
+        missing = directory/(source+'-missing.svg')
+        missing.write_text(original.read_text(encoding='utf8').replace('marker-end="url(#tip)"',''), encoding='utf8')
+        shutil.copyfile(original.with_suffix('.png'),missing.with_suffix('.png'))
+        negative = directory/name
+        try:
+            run(negative,[missing])
+        except ValueError as exc:
+            if 'No selected' not in str(exc):
+                raise
+        else:
+            raise AssertionError(f'Missing {source} marker incorrectly accepted')
+        report = json.loads((negative/'qa.json').read_text(encoding='utf8'))
+        checks = {r['kind']: r for r in report['rounds'][0]['pages'][0]['checks']}
+        if not checks['page']['passed'] or checks[kind]['passed'] or list(negative.glob('selected.*')):
+            raise AssertionError('Expected global pass, endpoint failure and no accepted file')
 
     # 多页用独立的 PDF 文本提取验证页序和边标签，不把这项检查冒充像素比较。
     drawio = directory/'multi.drawio'
