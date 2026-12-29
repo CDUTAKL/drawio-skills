@@ -1,6 +1,7 @@
 """Offline regressions for native slides and the final exported-page gate."""
 import base64
 import json
+import shutil
 import sys
 import unittest
 import urllib.parse
@@ -20,6 +21,7 @@ from editable_pptx import export
 from pptx_checks import endpoint_boxes, inspect_frame, reference_frame, REPLICATE_LIMIT, connection_sites
 from pptx_loop import run, deck_key
 from pptx_review import review
+from pptx_labels import CJK_FONTS, source_regions
 
 SVG = '<svg viewBox="0 0 720 240" xmlns="http://www.w3.org/2000/svg">{}</svg>'
 TIP = ('<defs><marker id="tip" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="14" '
@@ -208,6 +210,7 @@ class Deck(unittest.TestCase):
                           +base64.b64encode(compressed).decode()+'</diagram></mxfile>', encoding='utf8')
         manifest = export([source],self.deck)
         self.assertEqual([m['reference'].name for m in manifest],['case.p1.png','case.p2.png'])
+        self.assertEqual([m['labels'][0]['object'] for m in manifest],['e','a'])
         slides = Presentation(self.deck).slides
         self.assertEqual(len(slides),2)
         edge, label = slides[0].shapes
@@ -374,6 +377,104 @@ class Deck(unittest.TestCase):
         self.assertFalse(report['rounds'][0]['passed'])
         self.assertIsNone(report['selected'])
         self.assertFalse(list(folder.glob('selected.*')))
+
+    def formula_fixture(self,case='correct'):
+        """从独立的 PDF 排版生成参考与变体，不依赖操作系统中文字体或 LibreOffice。"""
+        if case=='correct':
+            self.shapes('<g font-family="Arial" font-size="24"><text id="first" x="100" y="132">'
+                        'X<tspan font-size="17" baseline-shift="super">2</tspan></text>'
+                        '<text id="second" x="390" y="132">X<tspan font-size="17" '
+                        'baseline-shift="sub">2</tspan></text></g>',libreoffice=True)
+        target=self.folder/f'{case}.pdf'
+        with pymupdf.open() as pdf:
+            page=pdf.new_page(width=960,height=540)
+            page.draw_rect((16.5,115.5,943,424.5),color=None,fill=(.85,.9,.95))
+            for i,x in enumerate((100,390)):
+                if case=='empty' or case=='missing' and i==1:continue
+                if case=='duplicate' and i==1:x=100
+                first=(33+x*1853/720)/2
+                y=(231+132*618/240)/2
+                size=24*1853/1440
+                small=17*1853/1440
+                page.insert_text((first,y),'X',fontsize=size)
+                dx=pymupdf.get_text_length('X',fontsize=size)
+                shift=small*(.4 if i==0 else -.2)
+                if case=='flat' and i==1:shift=0
+                if case=='wrong' and i==0:shift*=-1
+                if case=='missing-digit' and i==0:continue
+                page.insert_text((first+dx,y-shift),'2',fontsize=small)
+                if case=='hidden' and i==0:
+                    page.draw_rect((first+dx,y-shift-small,first+dx+small,y-shift+small),
+                                   color=None,fill=(.85,.9,.95))
+            pdf.save(target)
+            if case=='correct':
+                pix=page.get_pixmap(matrix=pymupdf.Matrix(2,2))
+                Image.frombytes('RGB',(pix.width,pix.height),pix.samples).crop((33,231,1886,849)).save(self.png)
+        return target
+
+    def test_fixed_label_boxes_detect_script_changes_despite_page_pass(self):
+        original = self.formula_fixture()
+        results = []
+        review(self.deck,original,[self.png],manifest=self.manifest,evidence=results)
+        original_boxes = {(r['label'],r['kind']):r['box'] for r in results[0]['checks'] if 'label' in r}
+        self.assertEqual(len(original_boxes),4)
+        self.assertTrue(results[0]['passed'])
+        for variant in ('wrong','flat','missing','missing-digit','duplicate','empty','hidden'):
+            with self.subTest(variant=variant):
+                results=[]
+                review(self.deck,self.formula_fixture(variant),[self.png],manifest=self.manifest,evidence=results)
+                checks=results[0]['checks']
+                self.assertTrue(checks[0]['passed'])
+                self.assertFalse(results[0]['passed'])
+                for item in checks[1:]:
+                    self.assertEqual(item['box'],original_boxes[item['label'],item['kind']])
+                if variant in ('wrong','flat'):
+                    self.assertTrue(any('direction' in i.get('failure','') for i in checks))
+                if variant=='empty':
+                    self.assertTrue(results[0]['manualReview'])
+                    self.assertFalse(any(i['passed'] for i in checks[1:]))
+                if variant=='hidden':
+                    self.assertTrue(any('unverifiedGlyphs' in i for i in checks))
+
+    def test_wrong_native_baseline_blocks_matching_pdf(self):
+        original = self.formula_fixture()
+        deck = Presentation(self.deck)
+        deck.slides[0].shapes[0].text_frame.paragraphs[0].runs[1]._r.rPr.set('baseline','0')
+        deck.save(self.deck)
+        results=[]
+        review(self.deck,original,[self.png],manifest=self.manifest,evidence=results)
+        self.assertFalse(results[0]['passed'])
+        self.assertTrue(any('native script' in i.get('failure','') for i in results[0]['checks']))
+
+    def test_default_loop_rejects_wrong_script_and_keeps_diagnostic_pairs(self):
+        self.formula_fixture()
+        bad=self.formula_fixture('wrong')
+        folder=self.folder/'wrong'
+        def fake_render(cmd,**kwargs):
+            shutil.copyfile(bad,Path(cmd[-1]).with_suffix('.pdf'))
+        with patch('pptx_loop.subprocess.run',side_effect=fake_render),self.assertRaisesRegex(ValueError,'No selected'):
+            run(folder,[self.svg])
+        report=json.loads((folder/'qa.json').read_text())
+        self.assertIsNone(report['selected'])
+        self.assertFalse(list(folder.glob('selected.*')))
+        for step in report['rounds']:
+            checks=step['pages'][0]['checks']
+            self.assertTrue(checks[0]['passed'])
+            problem=next(item for item in checks if item['kind']=='superscript')
+            self.assertFalse(problem['passed'])
+            self.assertEqual(problem['object'],'first')
+            for key in ('referenceCrop','renderedCrop'):
+                self.assertTrue((folder/problem[key]).is_file())
+
+    def test_cjk_aliases_and_source_alignment(self):
+        self.shapes('<g font-size="17" font-family="PingFang SC" transform="translate(40,30)">'
+                    '<text id="han" x="320" y="100" text-anchor="middle">节点</text></g>',libreoffice=True)
+        label,=self.manifest[0]['labels']
+        region,=source_regions(label,6350,(1920,1080))
+        self.assertAlmostEqual((region['box'][0]+region['box'][2])/2,959.5,delta=1)
+        for face in ('PingFangSC-Regular','STSong','NotoSerifCJKsc','SourceHanSansCN','微软雅黑','苹方-简'):
+            self.assertRegex(face,CJK_FONTS)
+        self.assertNotRegex('UnknownFallback',CJK_FONTS)
 
     def test_pdf_gate_runs_on_real_pixels_and_rejects_count_mismatch(self):
         self.shapes(LINE.format(''),libreoffice=True)

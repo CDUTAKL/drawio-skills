@@ -103,7 +103,7 @@ def run(folder, sources):
     chosen = report['rounds'][report['selected']-1]
     for page in chosen['pages']:
         if page.get('manualReview'):
-            print(f"Manual connectivity check required on slide {page['slide']}: {page['manualReview']}")
+            print(f"Manual review required on slide {page['slide']}: {page['manualReview']}")
     print('Review selected.pdf visually before delivery.')
     return report
 

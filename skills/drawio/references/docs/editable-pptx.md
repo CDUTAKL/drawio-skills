@@ -31,6 +31,14 @@ python3 scripts/academic/pptx_loop.py new-review figure.svg model.drawio
 
 遇到不支持的输入时，先在副本中展开几何或改用明确支持的简单图形。转换成功仅表示文件可写入。仍需核对文本、颜色、端点和特效，尤其是没有独立检测框的细小区域。
 
+## 文字和公式怎样验收
+
+- `pptx_loop.py` 默认逐页读取源文字、各段实际继承到的字体属性、基线和锚点。按源字号和字宽估计固定文字框，对有基线偏移的 `tspan` 另设上标或下标框。坐标不跟随候选改动，无需额外提供 `.regions.json`。报告中 `T001` 表示本页文字对象，`object` 对应 SVG 标识、元素路径或 draw.io 单元格。
+- 每个框单独执行 0.035 的有效像素 RGB 验收。另核对 PPT 原生文字和上、下标方向。PDF 非空白字符按内容、坐标和出现次数逐个匹配，同名文字按位置分配，不能复用。记录基线和字体，并在每个字符位置检查是否有可见对比。可见字符检查不代表已对位图做 OCR，也不等于每个字符像素一致。
+- `evidence` 只表示文字证据。`matched` 仍需像素过线，`failed` 提示字符、位置或上、下标错误，`manual` 表示尚无可靠判断。文字无法提取、位置歧义、旋转、未知中文字体或无可见对比，均须人工复核，不能自动选版。查看 `manualReview` 和同框裁片。文字框基于内置度量，复杂字形、竖排、连字和特殊字体需要对照源文件确认。
+- 大字号偏移时，依据实际 PDF 基线增加位置候选。LibreOffice 把上下标偏移截为整百分比时，仅在预测误差变小时试用邻近的整百分比。两者都须重新导出并按原框验收。脚本不会修改参考图，也不会把 PPT 原生文字换成轮廓或截图。
+- 独立调用 `pptx_review.review` 核对含文字的幻灯片时，传入本次 `export` 返回的 `manifest`。单独传入一张 PDF 和一套图片无法验证原始文字对象。
+
 ## 判读结果
 
 1. 脚本用独立的 LibreOffice 用户配置导出 PDF。按 1920 × 1080 画布居中比较，参考图按 96.5% 的可用范围缩放。仅在 LibreOffice 工作流中补偿实测的 58% 上下标二次缩小。其他版本和 PowerPoint 可能采用不同的字形度量。参考 PNG 与原画布比例不同时，以任一边计算另一边的理论像素数。两种差值中较小者不足 1 像素时按源比例统一定位，`referenceGeometry` 记录输入尺寸、差值、原框、实际比较框及偏移。超出舍入范围直接拒绝，请检查裁边。
@@ -43,13 +51,13 @@ python3 scripts/academic/pptx_loop.py new-review figure.svg model.drawio
 
 ## English quick reference
 
-Use one matching PNG per source page. For multiple draw.io pages use `model.p1.png`, `model.p2.png` and so on. The first command produces an unchecked working deck. The second performs LibreOffice-specific compensation and compares final PDF pages and two 46 × 46 crops per connector end (inward and centered) against the approved references. Optional `*.regions.json` files add boxes in 1920 × 1080 slide pixels. The maximum active RGB error is 0.035 per region. Blank regions fail. Inspect bends, line interiors, and contact points. A crossing does not imply a junction. Resolve `manualReview` entries against source semantics before delivery. Keep `qa.json` and inspect the selected PDF and editable deck on the target platform.
+Use one matching PNG per source page. For multiple draw.io pages use `model.p1.png`, `model.p2.png` and so on. The first command produces an unchecked working deck. The second performs LibreOffice-specific compensation and compares final PDF pages and two 46 × 46 crops per connector end (inward and centered) against the approved references. Optional `*.regions.json` files add boxes in 1920 × 1080 slide pixels. The maximum active RGB error is 0.035 per region. Blank regions fail. Original label and script boxes remain fixed across rounds. Native text and positioned PDF characters must match one-to-one. Uncertain label evidence blocks automatic selection even when the whole page passes. Inspect bends, line interiors, and contact points. A crossing does not imply a junction. Resolve `manualReview` entries against source semantics before delivery. Keep `qa.json` and inspect the selected PDF and editable deck on the target platform.
 
 Each path has only one start and one end marker even across multiple subpaths. Numeric `refX="0"` is supported for simple outward markers. Add manual boxes for tips extending beyond the 23-pixel centered half-width. The subset covers translated SVG groups, simple text runs, local polygonal markers, straight segments and basic draw.io page geometry including edge values. Open solid unfilled SVG Béziers remain editable, including exact quadratic-to-cubic conversion. Expand unsupported transforms, arcs, curve markers and clips separately. Set font family and size directly or through inheritance. Missing typography blocks automatic selection. Reference frames follow source geometry only within subpixel raster rounding. A repeated deck stops the loop without another export. Manually verify stencil shapes, gradients, label overlap, text substitutions and routing. The renderer-specific 58% script-size compensation applies only to the LibreOffice review workflow.
 
 ## 本地回归
 
-在仓库根目录运行下列命令。第一项使用独立生成的 PDF 和图像样例，适用于持续集成。第二项额外需要 `rsvg-convert`、`soffice` 和可用的 Arial 字体。它会创建全新目录并保留原生幻灯片、PDF、局部指标及内侧或外侧箭头缺失、分叉错位、直段或曲线中途被遮挡的五个反例。多页示例单独核查页序、可提取文字和边标签，仍需人工检查外观。
+在仓库根目录运行下列命令。第一项使用独立生成的 PDF 和图像样例，适用于持续集成。第二项额外需要 `rsvg-convert`、`soffice` 和可用的 Arial 字体。它会创建全新目录并保留原生幻灯片、PDF、局部指标及内侧或外侧箭头缺失、分叉错位、直段或曲线中途被遮挡的五个反例。多页示例单独核查页序、可提取文字和边标签，仍需人工检查外观。原有小字号混排示例保留在 `mixed-review`，单列整页、连接、文字和上下标结论。如果局部像素未通过，脚本验证拒选行为，不将该示例列为合格图。
 
 ```sh
 python3 -B tests/pptx_export_tests.py

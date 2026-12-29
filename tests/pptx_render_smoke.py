@@ -19,6 +19,9 @@ BRANCH = TRUNK+'<path id="branch" d="M360 120V44H410" stroke="#135A79" stroke-wi
 CROSSING = TRUNK+'<path id="bridge" d="M360 60V180" stroke="#135A79" stroke-width="5" fill="none"/>'
 CURVE = BOXES+'<path id="arc" d="M260 120Q360 36 460 120" stroke="#135A79" stroke-width="5" fill="none"/>'
 CUBIC = BOXES+'<path id="wave" d="M260 120C320 40 400 200 460 120" stroke="#135A79" stroke-width="5" fill="none"/>'
+TITLES = ('<g font-family="Arial" fill="#163D59" font-size="94">'
+          '<text x="26" y="148" id="first">H<tspan baseline-shift="super" font-size="72">2</tspan></text>'
+          '<text x="562" y="148" id="last">H<tspan baseline-shift="super" font-size="72">2</tspan></text></g>')
 MIXED = """
 <rect x="15" y="14" width="690" height="212" rx="12" fill="#F6F9FC" stroke="#9CB9D0"/>
 <text x="48" y="64" font-family="Arial" font-size="24" font-weight="bold" fill="#183D53">MRG<tspan>-GCN</tspan></text>
@@ -38,7 +41,7 @@ def smoke(directory):
     files = []
     for name, data in [('plain',BOXES+LINE.format('')),
                        ('arrow',BOXES+LINE.format('marker-end="url(#tip)"')),
-                       ('mixed',MIXED), ('junction',BRANCH), ('crossing',CROSSING),
+                       ('titles',TITLES), ('junction',BRANCH), ('crossing',CROSSING),
                        ('split',OUTSIDE+SPLIT), ('quad',CURVE), ('cubic',CUBIC),
                        ('forward',OUTSIDE+LINE.format('marker-end="url(#tip)"'))]:
         svg = directory/(name+'.svg')
@@ -46,7 +49,8 @@ def smoke(directory):
         if name in ('split','forward'):
             marker = marker.replace('refX="16"','refX="0"')
         svg.write_text(SVG.format(marker+data), encoding='utf8')
-        subprocess.run(['rsvg-convert','-w','2160','-o',str(svg.with_suffix('.png')),str(svg)],check=True)
+        width = '3600' if name=='titles' else '2160'
+        subprocess.run(['rsvg-convert','-w',width,'-o',str(svg.with_suffix('.png')),str(svg)],check=True)
         files.append(svg)
     passed = run(directory/'positive',files)
     selected = passed['rounds'][passed['selected']-1]['pages']
@@ -55,6 +59,8 @@ def smoke(directory):
         raise AssertionError('Missing bend or branch check')
     if 'branch' in sites['crossing.png'] or 'crossing' not in sites['crossing.png']:
         raise AssertionError('Crossing inferred as a junction')
+    if not {'text','superscript'} <= sites['titles.png']:
+        raise AssertionError('Missing fixed source text or superscript checks')
     with pymupdf.open(directory/'positive'/'selected.pdf') as pdf:
         for page in selected:
             if page['reference'] in ('quad.png','cubic.png'):
@@ -64,6 +70,30 @@ def smoke(directory):
     for entry in (directory/'positive').glob('round*.pptx'):
         if not entry.with_suffix('.pdf').is_file():
             raise AssertionError('Unrendered round artifact')
+
+    # 原有混排正例不做任何改字、改色或缩放。保留旧的整页和连线条件，另查
+    # 新增的标签约束。部分渲染器仍会产生小字抗锯齿差异，必须如实拒选。
+    mixed = directory/'mixed.svg'
+    mixed.write_text(SVG.format(TIP.replace('auto-start-reverse','auto')+MIXED),encoding='utf8')
+    subprocess.run(['rsvg-convert','-w','2160','-o',str(mixed.with_suffix('.png')),str(mixed)],check=True)
+    folder = directory/'mixed-review'
+    try:
+        report = run(folder,[mixed])
+    except ValueError as exc:
+        if 'No selected' not in str(exc):
+            raise
+        report = json.loads((folder/'qa.json').read_text(encoding='utf8'))
+    last = report['rounds'][-1]['pages'][0]['checks']
+    if not all(r['passed'] for r in last if 'label' not in r):
+        raise AssertionError('Regression in original page / arrow checks')
+    text_checks = [r for r in last if 'label' in r]
+    if ({r['kind'] for r in text_checks}!={'text','superscript','subscript'}
+            or not all(r['evidence']=='matched' for r in text_checks)):
+        raise AssertionError('Mixed text or script identity / positioning regression')
+    if report['selected'] is None:
+        if all(r['passed'] for r in text_checks) or list(folder.glob('selected.*')):
+            raise AssertionError('Missing label failure evidence or stale selected files')
+        print('Mixed text: native content passed, local RGB mismatch correctly withheld.')
 
     # 负例只移除末箭头，分别覆盖箭头朝向线内及线外的情况。
     for source, kind, name in [('arrow','end','negative'),('forward','end-center','negative-forward')]:

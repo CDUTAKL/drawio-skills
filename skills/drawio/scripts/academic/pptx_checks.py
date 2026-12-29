@@ -142,9 +142,9 @@ def reference_frame(ref, aspect, *, geometry=None):
     return frame
 
 
-def inspect_frame(reference, rendered, ref, entries, emu, *, wires=(), curves=()):
+def inspect_frame(reference, rendered, ref, entries, emu, *, wires=(), curves=(), text=()):
     boxes = [{'kind':'page','box':[0,0,WIDTH,HEIGHT]}, *connection_sites(wires,emu),
-             *curve_sites(curves,emu,WIDTH,HEIGHT)]
+             *curve_sites(curves,emu,WIDTH,HEIGHT), *text]
     for entry in entries:
         for kind, box in endpoint_boxes([entry],emu):
             boxes.append({'kind':kind, 'box':box, 'line':entry.get('line'), 'object':entry.get('object')})
@@ -161,8 +161,27 @@ def inspect_frame(reference, rendered, ref, entries, emu, *, wires=(), curves=()
     manual = []
     for index, item in enumerate(boxes,1):
         error = active_error(reference, rendered, item['box'])
+        if 'label' in item:
+            uncertain = []
+            for index_glyph,(x,y,r,b) in enumerate(item.pop('_glyphBoxes',()),1):
+                actual = [max(0,math.floor(x)),max(0,math.floor(y)),min(WIDTH,math.ceil(r)),min(HEIGHT,math.ceil(b))]
+                if actual[0]>=actual[2] or actual[1]>=actual[3] or any(
+                        all(lo==hi for lo,hi in image.crop(actual).getextrema())
+                        for image in (reference,rendered)):
+                    uncertain.append(index_glyph)
+            if uncertain:
+                item['unverifiedGlyphs'] = uncertain
+                item['manualReview'] = 'Check character positions with no verifiable glyph contrast.'
+            # 整片单色底也可能被计作有效像素。若文字框缺乏任何可见对比，
+            # 不得将“两个纯色块相同”记为文字通过。
+            if any(all(lo==hi for lo,hi in frame.crop(item['box']).getextrema())
+                   for frame in (reference,rendered)):
+                item['manualReview'] = 'Uniform label crop. Text visibility cannot be verified.'
+            item['evidence'] = ('failed' if item.get('failure') else
+                                'manual' if item.get('manualReview') else 'matched')
         item.update(id=f'R{index:04}',error=error,limit=REPLICATE_LIMIT,
-                    passed=error is not None and error <= REPLICATE_LIMIT)
+                    passed=error is not None and error <= REPLICATE_LIMIT and
+                    item.get('evidence','matched')=='matched')
         if item['kind'] in ('crossing','ambiguous','branch'):
             item['manualReview'] = ('Interior crossing. No connection inferred.' if item['kind']=='crossing'
                                     else 'Check if touching lines form a junction in the source.')

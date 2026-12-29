@@ -55,17 +55,17 @@ def write_run(paragraph, text, attrs, size, offset, unit, script_scale):
         properties.set('baseline', str(round(100000*offset/effective)))
 
 
-def write_text(shapes, element, attrs, x, y, angle, X, Y, unit, script_scale, *, diagnostics=None):
+def write_text(shapes, element, attrs, x, y, angle, X, Y, unit, script_scale, *, diagnostics=None, labels=None):
     runs = list(text_runs(element, attrs))
     value = ''.join(run[0] for run in runs)
     if not value:
         return
+    obj = attrs.get('id') or attrs.get('mx-label-source') or element.getroottree().getpath(element)
     # 只检查真正产生可见文字的片段。组、父文字和 tspan 上继承到的字族、字号
     # 同样有效。工作稿仍可打开编辑，但不可把本地默认 Arial/16 当作原图依据。
     missing = sorted({key for text,own,_,_ in runs if text.strip()
                       for key in ('font-family','font-size') if not own.get(key,'').strip()})
     if missing:
-        obj = attrs.get('id') or element.getroottree().getpath(element)
         detail = dict(object=obj,missing=missing,anchor=[x,y],reason='Unspecified SVG typography')
         if diagnostics is not None:
             diagnostics.append(detail)
@@ -95,6 +95,16 @@ def write_text(shapes, element, attrs, x, y, angle, X, Y, unit, script_scale, *,
     paragraph.alignment = {'middle':PP_ALIGN.CENTER,'start':PP_ALIGN.LEFT,'end':PP_ALIGN.RIGHT}[anchor]
     for text, own, z, offset in runs:
         write_run(paragraph, text, own, z, offset, unit, script_scale)
+    if labels is not None and value.strip():
+        # 检测基准来自源 SVG，记录一次后保持不动。不能随着候选文字移动校验框，
+        # 也不能把为 LibreOffice 反补过的字号当作源字号。
+        labels.append(dict(id=f'T{len(labels)+1:03}',object=obj,shape=shape.shape_id,angle=angle,
+                           anchor=[X(x),Y(y)],align=anchor,text=value,
+                           runs=[dict(text=text,size=unit(z),shift=unit(offset),
+                                      family=own.get('font-family','').split(',')[0].strip(" '\""),
+                                      bold=own.get('font-weight') in ('700','600','800','900','bold'),
+                                      italic=own.get('font-style') in ('italic','oblique'))
+                                 for text,own,z,offset in runs]))
 
 
 def add_page(prs, root, libreoffice):
@@ -129,6 +139,7 @@ def add_page(prs, root, libreoffice):
     wires = []
     curves = []
     font_warnings = []
+    labels = []
     serial = 0
 
     def paint(shape, attrs, line=False):
@@ -256,7 +267,8 @@ def add_page(prs, root, libreoffice):
             draw(definitions[href[1:]],child_props,x,y,seen+(href,))
             return
         if kind == 'text':
-            write_text(shapes,element,attrs,x,y,angle,X,Y,unit,script_scale,diagnostics=font_warnings)
+            write_text(shapes,element,attrs,x,y,angle,X,Y,unit,script_scale,
+                       diagnostics=font_warnings,labels=labels)
             return
         if kind in ('rect','circle','ellipse'):
             if kind != 'rect':
@@ -313,7 +325,7 @@ def add_page(prs, root, libreoffice):
         for ref in obj._element.xpath('./p:style/a:effectRef'):
             ref.set('idx','0')
     return {'endpoints':endpoints, 'wires':wires, 'aspect':w/h, 'objects':len(shapes),
-            'fontWarnings':font_warnings, 'curves':curves}
+            'fontWarnings':font_warnings, 'curves':curves, 'labels':labels}
 
 
 def export(files, out, *, libreoffice=False):
