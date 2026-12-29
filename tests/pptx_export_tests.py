@@ -22,7 +22,7 @@ from pptx_checks import endpoint_boxes, inspect_frame, reference_frame, REPLICAT
 from pptx_loop import run, deck_key, preserve_verified
 from pptx_review import review
 from pptx_labels import CJK_FONTS, source_regions, mixed_spacing
-from pptx_refine import apply_edit, dominance, protect_labels, refine
+from pptx_refine import apply_edit, dominance, options, protect_labels, refine
 
 SVG = '<svg viewBox="0 0 720 240" xmlns="http://www.w3.org/2000/svg">{}</svg>'
 TIP = ('<defs><marker id="tip" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="14" '
@@ -49,6 +49,42 @@ class Deck(unittest.TestCase):
         self.svg.write_text(SVG.format(data), encoding='utf8')
         self.manifest = export([self.svg], self.deck, **kwargs)
         return Presentation(self.deck).slides[0].shapes
+
+    def test_freeforms_do_not_steal_the_following_label_or_connector_id(self):
+        # 仅核对文字发现不了同号问题。按 ID 调整文本框，重开后检查箭头等图元不动。
+        parts = [TIP+LINE.format('marker-end="url(#tip)"'),
+                 '<path d="M90 20L120 65L40 60Z" fill="#135A79"/>',
+                 '<path d="M20 40Q140 10 265 80" stroke="black" fill="none"/>']
+        for i,part in enumerate(parts):
+            with self.subTest(kind=i):
+                label = '<text x="500" y="43" font-size="24" font-family="Arial">Index</text>'
+                self.shapes(part+label+LINE.format(''))
+                deck = Presentation(self.deck)
+                shapes = deck.slides[0].shapes
+                ids = [q.shape_id for q in shapes]
+                self.assertEqual(len(ids),len(set(ids)))
+                idx = self.manifest[0]['labels'][0]['shape']
+                selected, = [s for s in shapes if s.shape_id==idx]
+                self.assertEqual(selected.text,'Index')
+                fixed = [q._element.xml for q in shapes if q.shape_id!=idx]
+                selected.top += 6350
+                deck.save(self.deck)
+                result = Presentation(self.deck).slides[0].shapes
+                self.assertEqual([q._element.xml for q in result if q.shape_id!=idx],fixed)
+                self.assertEqual(next(q.top for q in result if q.shape_id==idx),selected.top)
+
+    def test_invalid_pptx_with_duplicate_ids_is_blocked_before_pixel_comparison(self):
+        self.shapes('<rect width="20" height="20"/><rect x="60" width="20" height="20"/>')
+        presentation = Presentation(self.deck)
+        shapes = presentation.slides[0].shapes
+        shapes[1]._element.xpath('.//p:cNvPr')[0].set('id',str(shapes[0].shape_id))
+        presentation.save(self.deck)
+        with pymupdf.open() as pdf:
+            pdf.new_page(width=960,height=540)
+            pdf.save(self.pdf)
+        Image.new('RGB',(720,240),'white').save(self.png)
+        with self.assertRaisesRegex(ValueError,'Duplicate shape ID.*slide 1'):
+            review(self.deck,self.pdf,[self.png],manifest=self.manifest,evidence=[])
 
     def test_scripts_punctuation_and_parent_font_survive(self):
         text = ('<text x="10" y="70" font-size="32" font-family="Arial">MRG<tspan>-GCN</tspan>'
@@ -315,8 +351,35 @@ class Deck(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'aspect mismatch'):
                 reference_frame(self.png,16/9)
 
+    def test_typography_pass_must_never_move_a_marker_or_change_the_text(self):
+        label = '<text x="500" y="50" font-family="Arial" font-size="25">Index</text>'
+        self.shapes(TIP+LINE.format('marker-end="url(#tip)"')+label)
+        Image.new('RGB',(720,240),'blue').save(self.png)
+        def render(cmd,**kwargs):
+            with pymupdf.open() as doc:
+                doc.new_page(width=960,height=540)
+                doc.save(Path(cmd[-1]).with_suffix('.pdf'))
+        for cause in ('tip','letter'):
+            folder = self.folder/cause
+            def wrong(ppt,pdf,refs,next_deck,*,evidence,**kwargs):
+                deck = Presentation(ppt)
+                shapes = deck.slides[0].shapes
+                if cause=='tip':
+                    shapes[1].left += 1
+                else:
+                    shapes[2].text = 'Other'
+                if next_deck:
+                    deck.save(next_deck)
+                evidence.append(dict(passed=True))
+                return [1],1
+            with self.subTest(cause=cause), patch('pptx_loop.subprocess.run',side_effect=render), patch('pptx_loop.review',side_effect=wrong):
+                with self.assertRaisesRegex(ValueError,'Unexpected artwork change'):
+                    run(folder,[self.svg])
+                self.assertIsNone(json.loads((folder/'qa.json').read_text())['selected'])
+                self.assertFalse(list(folder.glob('selected.*')))
+
     def test_duplicate_cycle_ignores_zip_order_and_discards_pending_round(self):
-        self.shapes(LINE.format(''))
+        self.shapes('<text x="500" y="50" font-family="Arial" font-size="25">Cycle</text>'+LINE.format(''))
         Image.new('RGB',(720,240),'blue').save(self.png)
         folder = self.folder/'cycle'
         def render(cmd,**kwargs):
@@ -412,6 +475,125 @@ class Deck(unittest.TestCase):
                 pix=page.get_pixmap(matrix=pymupdf.Matrix(2,2))
                 Image.frombytes('RGB',(pix.width,pix.height),pix.samples).crop((33,231,1886,849)).save(self.png)
         return target
+
+    def axis_fixture(self,case='correct'):
+        """基于 PDF 独立绘制两种轴向。验证失败时不能移动原始检查框。"""
+        if case=='correct':
+            self.shapes('<g font-family="Arial" font-size="24">'
+                        '<text x="130" y="55" transform="rotate(90 130 55)">'
+                        'R<tspan font-size="17" baseline-shift="super">2</tspan></text>'
+                        '<text x="595" y="186" transform="rotate(-90 595 186)">'
+                        'X<tspan font-size="17" baseline-shift="sub">3</tspan></text></g>',
+                        libreoffice=True)
+        target=self.folder/f'axis-{case}.pdf'
+        with pymupdf.open() as doc:
+            page=doc.new_page(width=960,height=540)
+            page.draw_rect((16.5,115.5,943,424.5),color=None,fill=(.85,.9,.95))
+            for s,x,y,base,digit in [(1,130,55,'R','2'),(-1,595,186,'X','3')]:
+                if case=='empty':continue
+                ux=1852.8/1440
+                left=(33+x*1853/720)/2
+                top=(231+y*618/240)/2
+                size,small=24*ux,17*ux
+                step=pymupdf.get_text_length(base,fontsize=size)
+                angle=270 if s==1 else 90
+                if case=='inverted':
+                    angle=360-angle
+                    top+=s*(step+pymupdf.get_text_length(digit,fontsize=small))
+                    s=-s
+                if case=='sideways':left+=s*size*.14
+                if case=='too-far':left+=s*size*.45
+                if case=='along':top+=s*size*.15
+                shift=small*(.4 if digit=='2' else -.2)
+                if case=='wrong-script':shift*=-1
+                if case=='script-gap':step+=small*.72
+                page.insert_text((left,top),base,fontsize=size,rotate=angle)
+                page.insert_text((left+s*shift,top+s*step),digit,fontsize=small,rotate=angle)
+            doc.save(target)
+            if case=='correct':
+                pix=page.get_pixmap(matrix=pymupdf.Matrix(2,2))
+                Image.frombytes('RGB',(pix.width,pix.height),pix.samples).crop((33,231,1886,849)).save(self.png)
+        return target
+
+    def test_vertical_axes_read_direction_and_script_sign_from_pdf(self):
+        original=self.axis_fixture()
+        results=[]
+        review(self.deck,original,[self.png],manifest=self.manifest,evidence=results)
+        self.assertTrue(results[0]['passed'],results[0]['checks'])
+        labels=results[0]['checks'][1:]
+        self.assertEqual([c['sourceDirection'] for c in labels[::2]],[[0,1],[0,-1]])
+        self.assertEqual([c['pdfDirections'] for c in labels[::2]],[[[0,1]],[[0,-1]]])
+        self.assertGreater(labels[1]['pdfShift'][0],0)
+        self.assertLess(labels[3]['pdfShift'][1],0)
+        for case in ('inverted','along','wrong-script','script-gap','empty','too-far'):
+            with self.subTest(case=case):
+                rows=[]
+                _,moves=review(self.deck,self.axis_fixture(case),[self.png],manifest=self.manifest,evidence=rows)
+                checks=rows[0]['checks']
+                self.assertTrue(checks[0]['passed'])
+                self.assertFalse(rows[0]['passed'])
+                self.assertEqual([r['box'] for r in checks[1:]],[r['box'] for r in labels])
+                self.assertTrue(any(c['evidence']!='matched' for c in checks[1:]))
+                self.assertEqual(moves,0)
+
+    def test_vertical_uncertain_pdf_directions_and_duplicate_instances_need_review(self):
+        from pptx_labels import pdf_chars
+        original=self.axis_fixture()
+        for case in ('missing-direction','ambiguous','undecodable'):
+            with self.subTest(case=case):
+                def uncertain(page,canvas):
+                    glyphs=pdf_chars(page,canvas)
+                    if case=='missing-direction':
+                        glyphs[0]['direction']=None
+                    elif case=='ambiguous':
+                        glyphs+=glyphs[:2]
+                    else:
+                        glyphs[0]['c']='\ufffd'
+                    return glyphs
+                rows=[]
+                with patch('pptx_labels.pdf_chars',side_effect=uncertain):
+                    _,moves=review(self.deck,original,[self.png],manifest=self.manifest,evidence=rows)
+                self.assertTrue(all(c['error']<=.035 for c in rows[0]['checks']))
+                self.assertFalse(rows[0]['passed'])
+                self.assertTrue(rows[0]['manualReview'])
+                self.assertEqual(moves,0)
+
+    def test_axis_correction_is_bounded_and_requires_reexport(self):
+        self.axis_fixture()
+        draft=self.folder/'axis-draft.pptx'
+        rows=[]
+        _,moves=review(self.deck,self.axis_fixture('sideways'),[self.png],draft,
+                       manifest=self.manifest,evidence=rows)
+        self.assertFalse(rows[0]['passed'])
+        self.assertGreaterEqual(moves,2)
+        for i,(old,new) in enumerate(zip(Presentation(self.deck).slides[0].shapes,
+                                        Presentation(draft).slides[0].shapes)):
+            self.assertEqual((old.text,old.rotation,old.top),(new.text,new.rotation,new.top))
+            self.assertAlmostEqual((new.left-old.left)/6350,(-1 if i==0 else 1)*24*1852.8/720*.14,delta=.05)
+        self.assertFalse(list(self.folder.glob('selected.*')))
+
+    def test_axis_native_mismatch_and_nonorthogonal_rotation_are_withheld(self):
+        original=self.axis_fixture()
+        for case in ('native-angle','native-shift','native-position','slanted'):
+            with self.subTest(case=case):
+                deck=Presentation(self.deck)
+                q=deck.slides[0].shapes[0]
+                if case=='native-angle':
+                    q.rotation=270
+                elif case=='native-shift':
+                    q.text_frame.paragraphs[0].runs[1]._r.rPr.set('baseline','1000')
+                elif case=='native-position':
+                    q.top+=20*6350
+                else:
+                    q.rotation=89.9
+                    self.manifest[0]['labels'][0]['angle']=89.9
+                file=self.folder/f'{case}.pptx'
+                deck.save(file)
+                rows=[]
+                review(file,original,[self.png],manifest=self.manifest,evidence=rows)
+                self.assertTrue(all(c['error']<=.035 for c in rows[0]['checks']))
+                self.assertFalse(rows[0]['passed'])
+                self.assertEqual(bool(rows[0]['manualReview']),case=='slanted')
 
     def test_fixed_label_boxes_detect_script_changes_despite_page_pass(self):
         original = self.formula_fixture()
@@ -584,6 +766,23 @@ class Deck(unittest.TestCase):
         self.assertEqual(result.slides[1].shapes[0].top,old.top+6350)
         runs=result.slides[1].shapes[1].text_frame.paragraphs[0].runs
         self.assertEqual(runs[1]._r.rPr.get('baseline'),shift)
+
+    def test_han_tracking_is_bounded_symmetric_and_keeps_one_run(self):
+        def proposals(value):
+            box=self.shapes('<text x="2" y="20" font-family="PingFang SC" font-size="16">'+value+'</text>')[0]
+            choices=list(options(box,[{}],6350))
+            return box,[r for r in choices if 'tracking' in r and 'dx' in r],len(choices)
+        for word in ['节点负荷','充电行为共现','数值'*15]:
+            box,trial,count=proposals(word)
+            self.assertEqual(len(trial),4)
+            self.assertEqual(count,32)
+            self.assertEqual(sum(c['tracking'] for c in trial),0)
+            self.assertTrue(all(abs(c['tracking']/50)*(len(word)-1)<=5 for c in trial))
+            apply_edit(box,trial[0],6350)
+            self.assertEqual(box.text,word)
+            self.assertEqual(len(box.text_frame.paragraphs[0].runs),1)
+        for word in ('节点','功率 kW','第2层','Power'):
+            self.assertEqual(proposals(word)[1],[])
 
     def test_probe_skips_passed_unknown_or_overlapping_regions(self):
         self.formula_fixture()

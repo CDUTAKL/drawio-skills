@@ -9,6 +9,7 @@ from pptx import Presentation
 from pptx.oxml.ns import qn
 
 from pptx_checks import active_error, reference_frame, WIDTH, HEIGHT
+from pptx_labels import CJK
 
 
 def label_groups(pages):
@@ -83,6 +84,18 @@ def options(shape,items,unit,second=False):
                 yield dict(dx=dx,dy=dy,gaps=spacing)
     if title.get('spacingOverflow'):
         return
+    # 三字以上的连续汉字会累积多个字距误差。只在单个水平纯汉字段落
+    # 试排两档对称字距及相反方向的微小平移，不拆字，不动公式和混排空格。
+    # 此处用原有四个试排名额，避免大文稿挤掉其他页的候选。
+    text = runs[0].text
+    ideographs = (len(runs)==1 and len(text)>=3 and not shape.rotation
+                   and all(CJK.fullmatch(c) for c in text))
+    if ideographs:
+        limit = min(.75,runs[0].font.size/unit*.03,5/(len(text)-1))
+        for ratio in (1,2/3,-1,-2/3):
+            spacing = int(limit*ratio*unit/127)
+            if spacing:
+                yield dict(tracking=spacing,dx=-spacing*127/(2*unit))
     for dx,dy in ((-.5,0),(.5,0),(0,-.5),(0,.5),(-.25,0),(.25,0),
                   (-.5,-.5),(.5,.5),(-.5,.5),(.5,-.5),(0,-1),(0,1)):
         yield dict(dx=dx,dy=dy)
@@ -108,7 +121,7 @@ def options(shape,items,unit,second=False):
     if len(runs)==1 and len(runs[0].text.strip())>1:
         for pixels in (-.125,.125,-.25,.25):
             yield dict(tracking=round(pixels*unit/127))
-    if not gaps:
+    if not gaps and not ideographs:
         for percent in (-.25,.25):
             for dy in (-.5,.5):
                 yield dict(sizePercent=percent,dy=dy)

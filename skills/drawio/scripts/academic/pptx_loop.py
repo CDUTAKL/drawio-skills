@@ -11,6 +11,7 @@ from pathlib import Path
 from pptx import Presentation
 
 from editable_pptx import export
+from pptx_checks import require_unique_ids
 from pptx_refine import dominance, label_groups, protect_labels, refine
 from pptx_review import review
 
@@ -28,6 +29,26 @@ def deck_key(path):
             digest.update(name.encode('utf8') + b'\0')
             digest.update(hashlib.sha256(deck.read(name)).digest())
     return digest.hexdigest()
+
+
+def fixed_artwork(path, manifest):
+    """把源标签和非文字图元分别锁定。错移一个箭头也不能当成字距改善。"""
+    deck = Presentation(path)
+    if len(manifest)!=len(deck.slides):
+        raise ValueError('Unexpected artwork change in slide count')
+    pages = []
+    for number,(slide,source) in enumerate(zip(deck.slides,manifest),1):
+        require_unique_ids(slide,number)
+        labels = {item['shape'] for item in source['labels']}
+        digest = hashlib.sha256()
+        for obj in slide.shapes:
+            # 按图层顺序检查。只允许指定文本框排版变化，字符、编号、图层和
+            # 非文字图元的几何及样式必须原样保留，含不起眼的独立箭头尖。
+            data = obj.text if obj.shape_id in labels else obj._element.xml
+            digest.update(obj.shape_id.to_bytes(4,'big'))
+            digest.update(hashlib.sha256(data.encode('utf8')).digest())
+        pages.append(digest.digest())
+    return pages
 
 
 def preserve_verified(ppt, candidate, pages, proposed):
@@ -75,6 +96,7 @@ def render_rounds(folder, sources, report, staging):
         raise FileNotFoundError(f'Expected matching page reference {missing[0]["reference"]}. Inspect {folder/"qa.json"}.')
     best = None
     seen = {}
+    frozen = fixed_artwork(candidate,manifest)
     history = {}
     probed = 0
     attempted = set()
@@ -90,6 +112,11 @@ def render_rounds(folder, sources, report, staging):
         if key in seen:
             report.update(stopReason='duplicate-candidate', duplicateOf=seen[key])
             break
+        if i>1:
+            actual = fixed_artwork(candidate,manifest)
+            for page,(before,after) in enumerate(zip(frozen,actual),1):
+                if before!=after:
+                    raise ValueError(f'Unexpected artwork change on slide {page} during text calibration')
         seen[key] = i
         render(candidate)
         # 输出目录只保留确实渲染过的轮次。停止、重复、无参考图或导出失败时，
