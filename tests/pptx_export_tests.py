@@ -19,7 +19,7 @@ from pptx import Presentation
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'skills/drawio/scripts/academic'))
 from editable_pptx import export
 from pptx_checks import endpoint_boxes, inspect_frame, reference_frame, REPLICATE_LIMIT, connection_sites
-from pptx_loop import run, deck_key
+from pptx_loop import run, deck_key, preserve_verified
 from pptx_review import review
 from pptx_labels import CJK_FONTS, source_regions, mixed_spacing
 from pptx_refine import apply_edit, dominance, protect_labels, refine
@@ -550,6 +550,40 @@ class Deck(unittest.TestCase):
         self.assertEqual(report['stopReason'],'duplicate-candidate')
         self.assertFalse(list(folder.glob('selected.*')))
         self.assertFalse(list(folder.glob('round3.*')))
+
+    def test_only_verified_gains_survive_a_conflicting_coarse_baseline_adjustment(self):
+        self.formula_fixture()
+        export([self.svg,self.svg],self.deck,libreoffice=True)
+        original=Presentation(self.deck)
+        candidate=self.folder/'coarse.pptx'
+        old,sub=original.slides[1].shapes
+        shift=sub.text_frame.paragraphs[0].runs[1]._r.rPr.get('baseline')
+        new=Presentation(self.deck)
+        new.slides[0].shapes[1].left+=3175
+        new.slides[1].shapes[0].top+=6350
+        new.slides[1].shapes[1].text_frame.paragraphs[0].runs[1]._r.rPr.set('baseline','-9000')
+        new.save(candidate)
+        token=deck_key(candidate)
+        checks=[dict(shape=sub.shape_id,label='T002',evidence='matched',error=v)
+                for v in (.03,.045)]
+        pages=[dict(checks=[]),dict(checks=checks)]
+        key=(1,sub.shape_id)
+        # 没有前轮证据、两框都未改善或脚标变差时，不得锁定对象。
+        for proposal in ({},{key:[.03,.045]},{key:[.07,.04]}):
+            self.assertEqual(preserve_verified(self.deck,candidate,pages,proposal),[])
+        checks[1]['evidence']='manual'
+        gain={key:[.06,.045]}
+        self.assertEqual(preserve_verified(self.deck,candidate,pages,gain),[])
+        self.assertEqual(deck_key(candidate),token)
+        checks[1]['evidence']='matched'
+        # 正文改善、下标持平，撤销新提议的基线粗调，保留其他对象和另一页的变化。
+        kept=preserve_verified(self.deck,candidate,pages,gain)
+        self.assertEqual(kept,[dict(slide=2,shape=sub.shape_id,before=[.06,.045],actual=[.03,.045])])
+        result=Presentation(candidate)
+        self.assertEqual(result.slides[0].shapes[1].left,original.slides[0].shapes[1].left+3175)
+        self.assertEqual(result.slides[1].shapes[0].top,old.top+6350)
+        runs=result.slides[1].shapes[1].text_frame.paragraphs[0].runs
+        self.assertEqual(runs[1]._r.rPr.get('baseline'),shift)
 
     def test_probe_skips_passed_unknown_or_overlapping_regions(self):
         self.formula_fixture()

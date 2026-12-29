@@ -8,8 +8,10 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from pptx import Presentation
+
 from editable_pptx import export
-from pptx_refine import label_groups, protect_labels, refine
+from pptx_refine import dominance, label_groups, protect_labels, refine
 from pptx_review import review
 
 
@@ -26,6 +28,36 @@ def deck_key(path):
             digest.update(name.encode('utf8') + b'\0')
             digest.update(hashlib.sha256(deck.read(name)).digest())
     return digest.hexdigest()
+
+
+def preserve_verified(ppt, candidate, pages, proposed):
+    """仅撤回覆盖实测改善的粗调。后续精调仍可在这些对象上继续试排。"""
+    if not proposed or not candidate or not candidate.is_file():
+        return []
+    groups = label_groups(pages)
+    verified = {}
+    for key,prior in proposed.items():
+        rows = groups.get(key,())
+        actual = [r['error'] for r in rows]
+        if (all(r.get('evidence')=='matched' for r in rows)
+                and dominance(prior,actual) and actual!=prior):
+            verified[key] = actual
+    if not verified:
+        return []
+    source, target = Presentation(ppt), Presentation(candidate)
+    retained = []
+    for page in sorted({page for page,_ in verified}):
+        old = {q.shape_id:q for q in source.slides[page].shapes}
+        for q in target.slides[page].shapes:
+            key = page,q.shape_id
+            if key not in verified or old[q.shape_id]._element.xml==q._element.xml:
+                continue
+            # 只复制当前已经过整套导出验证的文字对象，保留别页及同页的其他调整。
+            q._element.getparent().replace(q._element,old[q.shape_id]._element)
+            retained.append(dict(slide=page+1,shape=q.shape_id,before=proposed[key],actual=verified[key]))
+    if retained:
+        target.save(candidate)
+    return retained
 
 
 def render_rounds(folder, sources, report, staging):
@@ -47,6 +79,7 @@ def render_rounds(folder, sources, report, staging):
     probed = 0
     attempted = set()
     changed = set()
+    proposed = {}
     profile = (staging/'profile').as_uri()
     def render(path):
         subprocess.run(['soffice','-env:UserInstallation='+profile,
@@ -70,12 +103,16 @@ def render_rounds(folder, sources, report, staging):
         scores, moved = review(ppt,pdf,refs,next_deck,manifest=manifest,evidence=pages,
                                crops=folder/f'round{i}-crops')
         passed = len(pages)==len(refs) and all(page['passed'] for page in pages)
+        retained = preserve_verified(ppt,next_deck,pages,proposed) if moved else []
+        if retained:
+            moved = 0 if deck_key(next_deck)==key else max(1,moved-len(retained))
         restored = protect_labels(history,pages,ppt,next_deck)
         if restored:
             passed = False
             moved += len(restored)
         report['rounds'].append({'round':i,'pages':pages,'grayscaleMAE':scores,'passed':passed,
-                                 'candidateKey':key,'suggestedMoves':moved,'labelRegressions':restored})
+                                 'candidateKey':key,'suggestedMoves':moved,'labelRegressions':restored,
+                                 'preservedLabels':retained})
         if report['fontWarnings']:
             report['stopReason'] = 'unspecified-font'
             break
@@ -89,7 +126,7 @@ def render_rounds(folder, sources, report, staging):
         # 首轮优先校正大幅基线偏移。第二轮起并行试排已稳定的标签，不再等待整套停止移动。
         # 若回退后恰好重复旧稿，用旧稿已实测的固定框证据试排遗漏对象，无需重复渲染。
         if next_deck and not passed and probed<2 and (not moved or i>=2):
-            prior = seen.get(deck_key(next_deck)) if next_deck.is_file() else None
+            prior = seen.get(deck_key(next_deck)) if moved and next_deck.is_file() else None
             baseline = folder/f'round{prior}.pptx' if prior else ppt
             observations = report['rounds'][prior-1]['pages'] if prior else pages
             if not prior or set(label_groups(observations))-attempted:
@@ -101,6 +138,8 @@ def render_rounds(folder, sources, report, staging):
                     moved += len(probe['chosen'])
                     report['rounds'][-1]['suggestedMoves'] = moved
                     changed = {(entry['slide']-1,entry['shape']) for entry in probe['chosen']}
+                    proposed.update({(r['slide']-1,r['shape']):r['before']
+                                     for r in probe['chosen'] if 'before' in r})
                     attempted.update((r['slide']-1,r['shape']) for r in probe.get('attempted',probe['chosen']))
         if not moved or not next_deck:
             report['stopReason'] = 'no-moves' if not moved else 'round-limit'
