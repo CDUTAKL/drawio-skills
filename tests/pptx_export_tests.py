@@ -4,7 +4,9 @@ import json
 import sys
 import unittest
 import urllib.parse
+import warnings
 import zlib
+import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -16,7 +18,7 @@ from pptx import Presentation
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'skills/drawio/scripts/academic'))
 from editable_pptx import export
 from pptx_checks import endpoint_boxes, inspect_frame, reference_frame, REPLICATE_LIMIT, connection_sites
-from pptx_loop import run
+from pptx_loop import run, deck_key
 from pptx_review import review
 
 SVG = '<svg viewBox="0 0 720 240" xmlns="http://www.w3.org/2000/svg">{}</svg>'
@@ -67,12 +69,71 @@ class Deck(unittest.TestCase):
                 '<g transform="translate(100,20)"><g transform="translate(8)">'
                 '<rect width="10" height="10"/><use href="#c"/>'
                 '<line x2="30" stroke="black"/><text y="12">X</text></g></g>')
-        shapes = self.shapes(data)
+        with self.assertWarnsRegex(UserWarning,'Unspecified'):
+            shapes = self.shapes(data)
         self.assertEqual(len(shapes), 4)
         for shape in shapes:
             self.assertAlmostEqual(shape.left/6350, 33.6+108*2.5733333, delta=.01)
         self.assertEqual(shapes[0].top,shapes[1].top)
         self.assertEqual(shapes[0].top,shapes[2].begin_y)
+
+    def test_inherited_and_run_fonts_do_not_trigger_default_warning(self):
+        data = ('<g font-size="12" style="font-family:Arial">'
+                '<text x="21" y="35" font-family="inherit">A<tspan font-size="inherit">B</tspan></text></g>'
+                '<text x="60" y="35"><tspan font-size="15" font-family="Arial">C</tspan></text>')
+        with warnings.catch_warnings():
+            warnings.simplefilter('error',UserWarning)
+            shapes = self.shapes(data)
+        self.assertEqual([s.text for s in shapes],['AB','C'])
+        self.assertEqual(self.manifest[0]['fontWarnings'],[])
+        with self.assertWarnsRegex(UserWarning,'font-family on missing'):
+            shapes = self.shapes('<text id="missing" font-size="20">OK</text>')
+        self.assertEqual(shapes[0].text,'OK')
+        self.assertEqual(self.manifest[0]['fontWarnings'][0]['missing'],['font-family'])
+
+    def test_beziers_are_native_with_exact_cubic_elevation(self):
+        path = ('<g transform="translate(10,20)"><path id="wave" fill="none" stroke="#143659" '
+                'd="M10 100 Q70 10 130 100 T250 100 L290 100 c0 -50 80 -50 90 0 S500 150 545 100"/></g>')
+        shapes = self.shapes(path,libreoffice=True)
+        self.assertEqual(len(shapes),1)
+        shape = shapes[0]
+        commands = shape._element.xpath('.//a:cubicBezTo')
+        self.assertEqual(len(commands),4)
+        self.assertEqual(len(shape._element.xpath('.//a:lnTo')),1)
+        self.assertFalse(shape._element.xpath('.//a:close'))
+        # Q(10,100;70,10;130,100) 等价的两个三次控制点为 (50,40)、(90,40)。
+        for point,(x,y) in zip(commands[0],[(50,40),(90,40),(130,100)]):
+            self.assertAlmostEqual((shape.left+int(point.get('x')))/6350,33+(x+10)*1853/720,delta=.001)
+            self.assertAlmostEqual((shape.top+int(point.get('y')))/6350,231+(y+20)*618/240,delta=.001)
+        page = self.manifest[0]
+        self.assertEqual(page['wires'],[])
+        self.assertEqual(len(page['endpoints']),2)
+        self.assertEqual(page['curves'][0]['object'],'wave')
+        self.assertEqual(page['endpoints'][0]['toward'],page['curves'][0]['parts'][0][1])
+        shape.left += 6350
+        shape.part.package.save(str(self.deck))
+        self.assertEqual(len(Presentation(self.deck).slides[0].shapes[0]._element.xpath('.//a:cubicBezTo')),4)
+
+    def test_curve_midsection_is_checked_but_chord_is_not_a_wire(self):
+        self.shapes('<path fill="none" stroke="#345" d="M100 200 Q360 40 620 200"/>',libreoffice=True)
+        page = self.manifest[0]
+        ref = Image.new('RGB',(1920,1080),'#eeeeee')
+        actual = ref.copy()
+        ImageDraw.Draw(actual).rectangle((949,529,971,551),'black')
+        report = inspect_frame(ref,actual,self.png,page['endpoints'],6350,curves=page['curves'])
+        self.assertFalse(report['passed'])
+        self.assertEqual({c['kind'] for c in report['checks'] if not c['passed']},{'curve'})
+        self.assertEqual(len(report['manualReview']),1)
+
+    def test_unsupported_curve_identifies_page_and_path(self):
+        for data,extra in [
+            ('M10 20A30 60 40 0 0 70 140',''),('M20 120Q30 40 50 90Z',''),
+            ('M20 120Q30 40 50 90 M60 20L90 160',''),('M20 120Q20 120 20 120',''),
+            ('M20 120Q30 40 50 90','stroke-dasharray="3 4"'),
+            ('M20 120Q30 40 50 90','marker-start="url(#tip)"')]:
+            with self.subTest(data=data,extra=extra),self.assertRaisesRegex(ValueError,'case.svg page 1: SVG path skip'):
+                self.shapes(f'<path id="skip" fill="none" stroke="black" d="{data}" {extra}/>')
+            self.assertFalse(self.deck.exists())
 
     def test_start_end_and_vertical_triangles(self):
         shapes = self.shapes(TIP+LINE.format('marker-start="url(#tip)" style="marker-end: url(#tip)"'))
@@ -230,6 +291,90 @@ class Deck(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'aspect mismatch'):
             reference_frame(self.png,3)
 
+    def test_source_aspect_corrects_only_subpixel_raster_rounding(self):
+        for size in [(925,521),(925,520),(1853,1043),(1920,1080),(521,925)]:
+            with self.subTest(size=size):
+                Image.new('RGB',size,'black').save(self.png)
+                raw = self.png.read_bytes()
+                geometry = {}
+                portrait = size[0]<size[1]
+                frame = reference_frame(self.png, 9/16 if portrait else 16/9, geometry=geometry)
+                self.assertEqual(geometry['size'],[586,1042] if portrait else [1853,1042])
+                self.assertEqual(geometry['offset'],[667,19] if portrait else [33,19])
+                self.assertEqual(geometry['mode'],'exact' if size==(1920,1080) else 'rounded-raster')
+                self.assertLess(geometry['rasterDeviationPx'],1)
+                self.assertEqual(frame.getpixel(tuple(geometry['offset'])),(0,0,0))
+                self.assertEqual(self.png.read_bytes(),raw)
+        # 原先按图片宽度的 0.2% 放行，在高清图上会掩盖实际裁边。
+        for size in ((1920,1081),(3840,2163),(3840,2159)):
+            Image.new('RGB',size,'black').save(self.png)
+            with self.assertRaisesRegex(ValueError,'aspect mismatch'):
+                reference_frame(self.png,16/9)
+
+    def test_duplicate_cycle_ignores_zip_order_and_discards_pending_round(self):
+        self.shapes(LINE.format(''))
+        Image.new('RGB',(720,240),'blue').save(self.png)
+        folder = self.folder/'cycle'
+        def render(cmd,**kwargs):
+            with pymupdf.open() as doc:
+                doc.new_page(width=960,height=540)
+                doc.save(Path(cmd[-1]).with_suffix('.pdf'))
+        def cycle(ppt,pdf,refs,next_deck,*,evidence,**kwargs):
+            evidence.append(dict(passed=True))
+            if ppt.name == 'round1.pptx':
+                deck = Presentation(ppt)
+                deck.slides[0].shapes[0].left += 6350
+                deck.save(next_deck)
+                return [2],1
+            # 第二次调整回到初始幻灯片。ZIP 条目顺序不同不应触发第三次导出。
+            first = folder/'round1.pptx'
+            with zipfile.ZipFile(first) as a,zipfile.ZipFile(next_deck,'w') as b:
+                for name in reversed(a.namelist()):
+                    b.writestr(name,a.read(name))
+            self.assertNotEqual(first.read_bytes(),next_deck.read_bytes())
+            self.assertEqual(deck_key(first),deck_key(next_deck))
+            return [1],1
+        with patch('pptx_loop.subprocess.run',side_effect=render) as renderer,patch('pptx_loop.review',side_effect=cycle):
+            report = run(folder,[self.svg])
+        self.assertEqual(renderer.call_count,2)
+        self.assertEqual(report['selected'],2)
+        self.assertEqual(report['duplicateOf'],1)
+        self.assertEqual(report['stopReason'],'duplicate-candidate')
+        self.assertFalse(list(folder.glob('round3.*')))
+        self.assertEqual((folder/'selected.pptx').read_bytes(),(folder/'round2.pptx').read_bytes())
+        self.assertEqual((folder/'selected.pdf').read_bytes(),(folder/'round2.pdf').read_bytes())
+
+    def test_no_round_artifacts_if_renderer_produced_no_pdf(self):
+        self.shapes(LINE.format(''))
+        Image.new('RGB',(720,240),'blue').save(self.png)
+        folder = self.folder/'no-render'
+        with patch('pptx_loop.subprocess.run'), self.assertRaises(FileNotFoundError):
+            run(folder,[self.svg])
+        self.assertEqual([p.name for p in folder.iterdir()],['qa.json'])
+        self.assertIsNone(json.loads((folder/'qa.json').read_text())['selected'])
+
+    def test_unset_font_stops_promotion_even_if_whole_page_passes(self):
+        with self.assertWarns(UserWarning):
+            self.shapes('<text id="tiny" x="200" y="33">small</text>')
+        Image.new('RGB',(720,240),'#005588').save(self.png)
+        def render(cmd,**kwargs):
+            with pymupdf.open() as doc:
+                page = doc.new_page(width=960,height=540)
+                page.draw_rect((16.5,115.5,943,424.5),color=None,fill=(0,85/255,136/255))
+                doc.save(Path(cmd[-1]).with_suffix('.pdf'))
+        folder = self.folder/'font-risk'
+        with patch('pptx_loop.subprocess.run',side_effect=render),self.assertWarns(UserWarning),self.assertRaisesRegex(ValueError,'font-family'):
+            run(folder,[self.svg])
+        report = json.loads((folder/'qa.json').read_text())
+        self.assertEqual(report['stopReason'],'unspecified-font')
+        item, = report['fontWarnings']
+        self.assertEqual((item['object'],item['anchor'],item['sourcePage']),('tiny',[200,33],1))
+        self.assertEqual(item['missing'],['font-family','font-size'])
+        self.assertTrue(report['rounds'][0]['pages'][0]['checks'][0]['passed'])
+        self.assertFalse(report['rounds'][0]['passed'])
+        self.assertIsNone(report['selected'])
+        self.assertFalse(list(folder.glob('selected.*')))
+
     def test_pdf_gate_runs_on_real_pixels_and_rejects_count_mismatch(self):
         self.shapes(LINE.format(''),libreoffice=True)
         image = Image.new('RGB',(720,240),'#005588')
@@ -258,6 +403,7 @@ class Deck(unittest.TestCase):
         with patch('pptx_loop.subprocess.run',side_effect=fake_render), self.assertRaisesRegex(ValueError,'No selected'):
             run(folder,[self.svg])
         self.assertEqual(list(folder.glob('selected.*')),[])
+        self.assertFalse(list(folder.glob('round2.*')))
         report = json.loads((folder/'qa.json').read_text())
         self.assertIsNone(report['selected'])
         page = report['rounds'][0]['pages'][0]

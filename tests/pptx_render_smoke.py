@@ -17,6 +17,8 @@ SPLIT = ('<path d="M260 120H330 M390 120H460" fill="none" stroke="#135A79" '
 TRUNK = BOXES+'<path id="trunk" d="M260 120H460" stroke="#135A79" stroke-width="5" fill="none"/>'
 BRANCH = TRUNK+'<path id="branch" d="M360 120V44H410" stroke="#135A79" stroke-width="5" fill="none"/>'
 CROSSING = TRUNK+'<path id="bridge" d="M360 60V180" stroke="#135A79" stroke-width="5" fill="none"/>'
+CURVE = BOXES+'<path id="arc" d="M260 120Q360 36 460 120" stroke="#135A79" stroke-width="5" fill="none"/>'
+CUBIC = BOXES+'<path id="wave" d="M260 120C320 40 400 200 460 120" stroke="#135A79" stroke-width="5" fill="none"/>'
 MIXED = """
 <rect x="15" y="14" width="690" height="212" rx="12" fill="#F6F9FC" stroke="#9CB9D0"/>
 <text x="48" y="64" font-family="Arial" font-size="24" font-weight="bold" fill="#183D53">MRG<tspan>-GCN</tspan></text>
@@ -37,7 +39,7 @@ def smoke(directory):
     for name, data in [('plain',BOXES+LINE.format('')),
                        ('arrow',BOXES+LINE.format('marker-end="url(#tip)"')),
                        ('mixed',MIXED), ('junction',BRANCH), ('crossing',CROSSING),
-                       ('split',OUTSIDE+SPLIT),
+                       ('split',OUTSIDE+SPLIT), ('quad',CURVE), ('cubic',CUBIC),
                        ('forward',OUTSIDE+LINE.format('marker-end="url(#tip)"'))]:
         svg = directory/(name+'.svg')
         marker = TIP.replace('auto-start-reverse','auto')
@@ -53,6 +55,15 @@ def smoke(directory):
         raise AssertionError('Missing bend or branch check')
     if 'branch' in sites['crossing.png'] or 'crossing' not in sites['crossing.png']:
         raise AssertionError('Crossing inferred as a junction')
+    with pymupdf.open(directory/'positive'/'selected.pdf') as pdf:
+        for page in selected:
+            if page['reference'] in ('quad.png','cubic.png'):
+                commands = [item[0] for path in pdf[page['slide']-1].get_drawings() for item in path['items']]
+                if 'c' not in commands or 'curve' not in sites[page['reference']]:
+                    raise AssertionError('Missing native curve or curve checks')
+    for entry in (directory/'positive').glob('round*.pptx'):
+        if not entry.with_suffix('.pdf').is_file():
+            raise AssertionError('Unrendered round artifact')
 
     # 负例只移除末箭头，分别覆盖箭头朝向线内及线外的情况。
     for source, kind, name in [('arrow','end','negative'),('forward','end-center','negative-forward')]:
@@ -76,11 +87,12 @@ def smoke(directory):
     # 移动分叉并保留输出端点。另用白色块覆盖直段中部，保证断连没有改变任何端点。
     for name, data, expected in [
         ('shift', BRANCH.replace('M360 120','M372 120'), 'branch'),
-        ('gap', BRANCH+'<rect x="313" y="110" width="9" height="20" fill="#fff"/>', 'interior')
+        ('gap', BRANCH+'<rect x="313" y="110" width="9" height="20" fill="#fff"/>', 'interior'),
+        ('curve-gap', CURVE+'<rect x="354" y="72" width="12" height="12" fill="#fff"/>','curve')
     ]:
         candidate = directory/(name+'.svg')
         candidate.write_text(SVG.format(data), encoding='utf8')
-        shutil.copyfile(directory/'junction.png',candidate.with_suffix('.png'))
+        shutil.copyfile(directory/('quad.png' if name=='curve-gap' else 'junction.png'),candidate.with_suffix('.png'))
         folder = directory/('negative-'+name)
         try:
             run(folder,[candidate])
@@ -93,7 +105,7 @@ def smoke(directory):
         bad = [c for c in checks if not c['passed']]
         if not checks[0]['passed'] or not any(c['kind']==expected for c in bad) or list(folder.glob('selected.*')):
             raise AssertionError(f'{name} should pass globally and fail locally')
-        if name=='gap' and any(c['kind']!='interior' for c in bad):
+        if name in ('gap','curve-gap') and any(c['kind']!=expected for c in bad):
             raise AssertionError('Gap example should leave all other checks intact')
         for c in bad:
             for part in ('referenceCrop','renderedCrop'):

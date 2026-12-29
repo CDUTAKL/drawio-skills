@@ -28,7 +28,8 @@ def _review(deck,doc,refs,nextfile,manifest,evidence,crops):
  for i,(page,slide,ref) in enumerate(zip(doc,prs.slides,refs)):
   entry=manifest[i] if manifest is not None else {}
   if abs(page.rect.width/page.rect.height-width/height)>=.001:raise ValueError('Expected a 16:9 PDF')
-  a=reference_frame(ref,entry.get("aspect"))
+  geometry={}
+  a=reference_frame(ref,entry.get("aspect"),geometry=geometry)
   scale=width/page.rect.width
   pix=page.get_pixmap(matrix=fitz.Matrix(scale,scale))
   b=Image.frombytes('RGB',(pix.width,pix.height),pix.samples).resize((width,height))
@@ -39,8 +40,10 @@ def _review(deck,doc,refs,nextfile,manifest,evidence,crops):
     if not q._element.tag.endswith('}cxnSp'):continue
     start,end=(q.begin_x,q.begin_y),(q.end_x,q.end_y)
     endpoints.extend([dict(side='start',point=start,toward=end),dict(side='end',point=end,toward=start)])
-  row=inspect_frame(a,b,ref,endpoints,unit,wires=entry.get('wires',()))
-  row.update(slide=i+1,source=entry.get('source'),sourcePage=entry.get('page'))
+  row=inspect_frame(a,b,ref,endpoints,unit,wires=entry.get('wires',()),curves=entry.get('curves',()))
+  row.update(slide=i+1,source=entry.get('source'),sourcePage=entry.get('page'),referenceGeometry=geometry)
+  if entry.get('fontWarnings'):
+   row.update(passed=False,fontWarnings=entry['fontWarnings'])
   if crops is not None:save_crops(a,b,row['checks'],crops,i+1)
   checks.append(row)
   lines=[s for block in page.get_text('dict')['blocks'] for line in block.get('lines',[]) for s in line['spans']]
@@ -72,7 +75,7 @@ def _review(deck,doc,refs,nextfile,manifest,evidence,crops):
   # Native-object edit and reopen test uses a disposable in-memory copy.
   edits.append([next((q for q in slide.shapes if getattr(q,'text','')),None)]+[next((q for q in slide.shapes if q._element.tag.endswith('}'+k) and not getattr(q,'text','')),None) for k in ('sp','cxnSp')])
  if problems:raise ValueError(str(problems[:12]))
- if nextfile:
+ if nextfile and moved:
   if Path(deck).resolve()==Path(nextfile).resolve():raise ValueError('use a new candidate path')
   prs.save(nextfile)
  for q,box,edge in edits:
