@@ -1,4 +1,4 @@
-"""Manual integration test. Requires rsvg-convert and LibreOffice soffice on PATH."""
+"""PR and local integration test. Requires rsvg-convert and LibreOffice soffice on PATH."""
 import argparse
 import json
 import shutil

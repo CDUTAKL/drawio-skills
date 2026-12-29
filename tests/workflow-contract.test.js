@@ -396,6 +396,21 @@ test('quality workflow is a read-only pull_request gate', () => {
   assert.equal(findStep(job, (step) => /provider|MCP|Desktop/i.test(`${step.name || ''} ${step.run || ''}`)), undefined)
 })
 
+test('pull requests render native slides and enforce paired negative controls', () => {
+  const { render } = parseYaml(readFileSync(QUALITY_WORKFLOW, 'utf8')).jobs
+  assert.equal(render['runs-on'], 'ubuntu-24.04')
+  assert.equal(render.if, undefined)
+  assert.equal(render.permissions, undefined)
+  assert.equal(render['continue-on-error'], undefined)
+  assert.equal(findStep(render, (s) => s.uses?.startsWith('actions/checkout@')).with['persist-credentials'], false)
+  const steps = collectJobSteps(render)
+  const packages = steps.findIndex((s) => /libreoffice-impress/.test(s.run) && /librsvg2-bin/.test(s.run))
+  const smoke = steps.findIndex((s) => s.run?.includes('tests/pptx_render_smoke.py'))
+  assert.ok(packages >= 0 && packages < smoke)
+  assert.equal(steps[smoke].if, undefined)
+  assert.equal(steps[smoke].run, 'python -B tests/pptx_render_smoke.py "$RUNNER_TEMP/render-check"')
+})
+
 test('deploy workflow stays release-only and reuses the quality gate', () => {
   const text = readFileSync(DEPLOY_WORKFLOW, 'utf8')
   const workflow = parseYaml(text)

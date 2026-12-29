@@ -55,3 +55,25 @@ jobs:
           PYTHONUTF8: '1'
           DRAWIO_TEST_CODE_PARSERS: '1'
           DRAWIO_TEST_PYTHON: ${{ steps.setup-python.outputs.python-path }}
+
+  render:
+    name: LibreOffice render and local checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install LibreOffice and an independent SVG renderer
+        run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install --no-install-recommends -y libreoffice-impress librsvg2-bin fonts-liberation fontconfig
+      - run: python -m pip install -r tests/requirements-ci.txt
+      - name: Record renderer versions and the resolved font
+        run: soffice --version && rsvg-convert --version && fc-match Arial
+      - name: Render native slides and reject broken controls
+        run: python -B tests/pptx_render_smoke.py "$RUNNER_TEMP/render-check"
+      - name: Summarize per-region decisions
+        if: always()
+        run: python -B tests/pptx_render_summary.py "$RUNNER_TEMP/render-check" >> "$GITHUB_STEP_SUMMARY"
