@@ -80,13 +80,39 @@ def pdf_chars(page,canvas):
     raw = page.get_text('rawdict',flags=fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES)
     for block in raw['blocks']:
         for line in block.get('lines',()):
+            preceding_space = None
             for span in line['spans']:
                 for ch in span['chars']:
                     if not visible(ch['c']):
+                        preceding_space = ch['bbox'][2]*sx if ch['c']==' ' else None
                         continue
                     result.append(dict(c=ch['c'],font=span['font'],y=ch['origin'][1]*sy,
+                                       x=ch['origin'][0]*sx,spaceEnd=preceding_space,
                                        box=[round(v*(sy if i%2 else sx),2) for i,v in enumerate(ch['bbox'])]))
+                    preceding_space = None
     return result
+
+
+def mixed_spacing(text,glyphs,em):
+    """只测量中西文交界处额外产生的间隙，保留原有空格及其本身的宽度。"""
+    gaps = []
+    j = -1
+    for i,ch in enumerate(text):
+        if ch.isspace():
+            continue
+        j += 1
+        if j==0 or i<2 or text[i-1]!=' ':
+            continue
+        prev = text[i-2]
+        if not ((CJK.match(prev) and ch.isascii() and ch.isalnum()) or
+                (CJK.match(ch) and prev.isascii() and prev.isalnum())):
+            continue
+        end = glyphs[j].get('spaceEnd')
+        if end is not None:
+            excess = glyphs[j]['x']-end
+            if 0.05*em < excess < .35*em:
+                gaps.append(dict(after=i-2,excessPx=round(excess,4)))
+    return gaps
 
 
 def match(text,box,chars,stream,starts,used):
@@ -152,12 +178,18 @@ def text_sites(labels,slide,page,emu,canvas):
         item['pdfBox'] = bounds([g['box'] for g in got])
         item['pdfFonts'] = sorted({g['font'] for g in got})
         item['_glyphBoxes'] = [g['box'] for g in got]
+        if len(label['runs'])==1 and CJK.search(text):
+            item['mixedSpacing'] = mixed_spacing(label['text'],got,parts[0]['em'])
         # 字符提取顺序吻合仍可能出现在错误位置。逐字符中心必须落入源标签框，
         # 这样重复文字移到另一栏也不能仅凭字符串相同蒙混通过。
         if not label['angle']%360:
             for g in got:
                 a,b,c,d = g['box']
                 if not (box[0]<=(a+c)/2<=box[2] and box[1]<=(b+d)/2<=box[3]):
+                    if item.get('mixedSpacing') and not item.get('failure'):
+                        # 原生文字与 PDF 字符一一对应时，允许对有实测附加字距的
+                        # 溢出对象试排。该轮仍明确失败，只有复验完全回框才能通过。
+                        item['spacingOverflow'] = True
                     item['failure'] = 'PDF character outside fixed source label'
                     break
         ordinary = [g['y'] for p in parts if not p['shift'] for g in got[p['start']:p['end']]]

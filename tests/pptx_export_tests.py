@@ -21,7 +21,8 @@ from editable_pptx import export
 from pptx_checks import endpoint_boxes, inspect_frame, reference_frame, REPLICATE_LIMIT, connection_sites
 from pptx_loop import run, deck_key
 from pptx_review import review
-from pptx_labels import CJK_FONTS, source_regions
+from pptx_labels import CJK_FONTS, source_regions, mixed_spacing
+from pptx_refine import apply_edit, dominance, protect_labels, refine
 
 SVG = '<svg viewBox="0 0 720 240" xmlns="http://www.w3.org/2000/svg">{}</svg>'
 TIP = ('<defs><marker id="tip" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="14" '
@@ -475,6 +476,163 @@ class Deck(unittest.TestCase):
         for face in ('PingFangSC-Regular','STSong','NotoSerifCJKsc','SourceHanSansCN','微软雅黑','苹方-简'):
             self.assertRegex(face,CJK_FONTS)
         self.assertNotRegex('UnknownFallback',CJK_FONTS)
+
+    def test_spacing_measures_only_extra_advance_and_preserves_native_characters(self):
+        title='测点 A1 记录'
+        glyphs=[dict(x=30*i,spaceEnd=None) for i in range(6)]
+        glyphs[2].update(x=85,spaceEnd=77.5)
+        glyphs[4].update(x=160,spaceEnd=151.5)
+        gaps=mixed_spacing(title,glyphs,32)
+        self.assertEqual(gaps,[dict(after=1,excessPx=7.5),dict(after=4,excessPx=8.5)])
+        self.assertEqual(mixed_spacing('测点 A1 记录',glyphs,10),[])
+        self.assertEqual(mixed_spacing('测点  A1  记录',glyphs,32),[])
+        shapes=self.shapes(f'<text x="160" y="55" font-family="PingFang SC" font-size="32">{title}</text>')
+        q=shapes[0]
+        x,y=q.left,q.top
+        apply_edit(q,dict(gaps={1:-375,4:-425}),6350)
+        self.assertEqual((q.left,q.top),(x,y))
+        self.assertEqual(q.text,title)
+        self.assertEqual([(r.text,r._r.rPr.get('spc')) for r in q.text_frame.paragraphs[0].runs],
+                         [('测',None),('点 ','-375'),('A',None),('1 ','-425'),('记录',None)])
+        q.part.package.save(str(self.deck))
+        reread=Presentation(self.deck).slides[0].shapes[0]
+        self.assertEqual(reread.text,title)
+        self.assertEqual(len({r.font.name for r in reread.text_frame.paragraphs[0].runs}),1)
+
+    def test_keep_each_accepted_label_and_revert_only_regressing_script(self):
+        self.formula_fixture()
+        before=self.deck
+        second=self.folder/'changed.pptx'
+        draft=self.folder/'rollback.pptx'
+        deck=Presentation(before)
+        a,b=deck.slides[0].shapes
+        original_a,original_b=a.left,b.left
+        a.left+=6350
+        b.left-=6350
+        deck.save(second)
+        def pages(scores):
+            return [dict(checks=[dict(label=f'T{id}',shape=id,error=v,evidence='matched')
+                                 for id,vals in zip([a.shape_id,b.shape_id],scores) for v in vals])]
+        history={}
+        old=pages([[.12,.032],[.15,.09]])
+        self.assertEqual(protect_labels(history,old,before,None),[])
+        # 第一个对象的正文改善，原已合格的脚标退化。第二个对象两个框都改善。
+        result=protect_labels(history,pages([[.02,.034],[.025,.03]]),second,draft)
+        self.assertEqual([r['shape'] for r in result],[a.shape_id])
+        final_a,final_b=Presentation(draft).slides[0].shapes
+        self.assertEqual(final_a.left,original_a)
+        self.assertEqual(final_b.left,original_b-6350)
+        self.assertFalse(dominance([.12,.032],[.02,.034]))
+        self.assertFalse(dominance([.13],[None]))
+        self.assertTrue(dominance([.021,.034],[.021,.032]))
+
+    def test_probe_scores_cannot_promote_an_unverified_combination(self):
+        self.formula_fixture()
+        folder=self.folder/'probe'
+        def render(cmd,**kwargs):
+            shutil.copyfile(self.folder/'correct.pdf',Path(cmd[-1]).with_suffix('.pdf'))
+        def audit(ppt,pdf,refs,nextfile,*,evidence,**kwargs):
+            result=.12 if ppt.name=='round1.pptx' else .16
+            evidence.append(dict(passed=False,checks=[dict(label='T001',shape=2,error=result,
+                                                            passed=False,evidence='matched')]))
+            return [result],0
+        def trial(ppt,pages,refs,manifest,nextfile,render,*,changed=(),attempted=()):
+            deck=Presentation(ppt)
+            deck.slides[0].shapes[0].top+=6350
+            deck.save(nextfile)
+            return dict(slides=1,chosen=[dict(slide=1,shape=2,probe=[.001])])
+        with patch('pptx_loop.subprocess.run',side_effect=render) as renderer,patch('pptx_loop.review',side_effect=audit),patch('pptx_loop.refine',side_effect=trial),self.assertRaisesRegex(ValueError,'No selected'):
+            run(folder,[self.svg])
+        report=json.loads((folder/'qa.json').read_text())
+        self.assertEqual(renderer.call_count,2)
+        self.assertIsNone(report['selected'])
+        self.assertEqual(report['rounds'][1]['labelRegressions'][0]['shape'],2)
+        self.assertEqual(report['stopReason'],'duplicate-candidate')
+        self.assertFalse(list(folder.glob('selected.*')))
+        self.assertFalse(list(folder.glob('round3.*')))
+
+    def test_probe_skips_passed_unknown_or_overlapping_regions(self):
+        self.formula_fixture()
+        pages=[dict(checks=[dict(label='T001',shape=2,passed=True,evidence='matched',box=[2,2,5,5],error=.02),
+                            dict(label='T002',shape=3,passed=False,evidence='matched',box=[3,3,8,8],error=.05),
+                            dict(label='T003',shape=4,passed=False,evidence='manual',box=[9,9,11,11],error=.2)])]
+        self.assertEqual(refine(self.deck,pages,[],[],self.folder/'pending.pptx',self.fail),{})
+
+    def test_two_native_probe_pages_use_real_pdf_pixels_and_detect_truncation(self):
+        original=self.formula_fixture()
+        wrong=self.formula_fixture('missing-digit')
+        pages=[]
+        review(self.deck,original,[self.png],manifest=self.manifest,evidence=pages)
+        for check in pages[0]['checks']:
+            if check.get('object')=='first':
+                check.update(error=.1,passed=False)
+        pending=self.folder/'trial.pptx'
+        first,second=Presentation(self.deck).slides[0].shapes
+        def pair(path):
+            slides=Presentation(path).slides
+            self.assertEqual([s.shapes[0].left-first.left for s in slides],[-3175,3175])
+            self.assertEqual([s.shapes[1].left for s in slides],[second.left]*2)
+            with pymupdf.open() as pdf:
+                for file in (wrong,original):
+                    with pymupdf.open(file) as page:
+                        pdf.insert_pdf(page)
+                pdf.save(path.with_suffix('.pdf'))
+        with patch('pptx_refine.options',return_value=[dict(dx=-.5),dict(dx=.5)]):
+            with self.assertRaisesRegex(ValueError,'Incomplete native'):
+                refine(self.deck,pages,[self.png],self.manifest,pending,
+                       lambda path:shutil.copyfile(original,path.with_suffix('.pdf')))
+            self.assertFalse(pending.exists())
+            report=refine(self.deck,pages,[self.png],self.manifest,pending,pair)
+        self.assertEqual(report['slides'],2)
+        self.assertEqual([r['edit'] for r in report['chosen']],[dict(dx=.5)])
+        proposed=Presentation(pending).slides[0].shapes
+        self.assertEqual([s.left for s in proposed],[first.left+3175,second.left])
+        self.assertEqual([s.text for s in proposed],[first.text,second.text])
+
+    def test_another_page_keeps_its_probe_even_during_moves_or_a_rollback_cycle(self):
+        original=self.formula_fixture()
+        shape=Presentation(self.deck).slides[0].shapes[0]
+        for cycle in (False,True):
+            with self.subTest(cycle=cycle):
+                folder=self.folder/('cycle' if cycle else 'moving')
+                positions=[]
+                def render(cmd,**kwargs):
+                    path=Path(cmd[-1])
+                    using=Presentation(path)
+                    with pymupdf.open() as pdf,pymupdf.open(original) as page:
+                        for slide in using.slides:
+                            pdf.insert_pdf(page)
+                        pdf.save(path.with_suffix('.pdf'))
+                def audit(ppt,pdf,refs,nextfile,*,evidence,**kwargs):
+                    deck=Presentation(ppt)
+                    a,b=[s.shapes[0] for s in deck.slides]
+                    positions.append((a.left-shape.left,b.left-shape.left))
+                    # 第一页持续提议移动，或在第二轮退化而恢复为原稿；
+                    # 第二页仅依靠本地试排才能改善。停在重复整稿会漏掉第二页。
+                    n=len(positions)
+                    first=(.02 if n!=2 else .025) if cycle else .15-.01*n
+                    errors=[first,.02 if b.left!=shape.left else .14]
+                    for error in errors:
+                        evidence.append(dict(passed=error<=.035,checks=[
+                            dict(label='T001',shape=shape.shape_id,passed=error<=.035,
+                                 box=[290,502,364,590],limit=.035,evidence='matched',error=error)]))
+                    if nextfile and (not cycle or n==1):
+                        a.left+=6350
+                        deck.save(nextfile)
+                        return errors,1
+                    return errors,0
+                with patch('pptx_loop.subprocess.run',side_effect=render),patch('pptx_loop.review',side_effect=audit),patch('pptx_refine.options',return_value=[dict(dx=.5)]):
+                    if cycle:
+                        report=run(folder,[self.svg,self.svg])
+                    else:
+                        with self.assertRaisesRegex(ValueError,'No selected'):
+                            run(folder,[self.svg,self.svg])
+                        report=json.loads((folder/'qa.json').read_text())
+                self.assertEqual(positions[2],(0 if cycle else 12700,3175))
+                probe=report['rounds'][1]['typographyProbe']
+                self.assertEqual(probe['baseline'],'round1.pptx' if cycle else 'round2.pptx')
+                self.assertEqual([r['slide'] for r in probe['chosen']],[2])
+                self.assertEqual(report['selected'],3 if cycle else None)
 
     def test_pdf_gate_runs_on_real_pixels_and_rejects_count_mismatch(self):
         self.shapes(LINE.format(''),libreoffice=True)

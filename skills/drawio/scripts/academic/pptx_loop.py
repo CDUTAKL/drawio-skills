@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 
 from editable_pptx import export
+from pptx_refine import label_groups, protect_labels, refine
 from pptx_review import review
 
 
@@ -42,16 +43,22 @@ def render_rounds(folder, sources, report, staging):
         raise FileNotFoundError(f'Expected matching page reference {missing[0]["reference"]}. Inspect {folder/"qa.json"}.')
     best = None
     seen = {}
+    history = {}
+    probed = 0
+    attempted = set()
+    changed = set()
     profile = (staging/'profile').as_uri()
+    def render(path):
+        subprocess.run(['soffice','-env:UserInstallation='+profile,
+                        '--headless','--convert-to','pdf','--outdir',str(staging),str(path)],
+                       check=True, timeout=240)
     for i in range(1,5):
         key = deck_key(candidate)
         if key in seen:
             report.update(stopReason='duplicate-candidate', duplicateOf=seen[key])
             break
         seen[key] = i
-        subprocess.run(['soffice','-env:UserInstallation='+profile,
-                        '--headless','--convert-to','pdf','--outdir',str(staging),str(candidate)],
-                       check=True, timeout=240)
+        render(candidate)
         # 输出目录只保留确实渲染过的轮次。停止、重复、无参考图或导出失败时，
         # 临时候选随 staging 目录删除，不会留下可误认成终稿的下一轮文件。
         ppt = folder/candidate.name
@@ -63,8 +70,12 @@ def render_rounds(folder, sources, report, staging):
         scores, moved = review(ppt,pdf,refs,next_deck,manifest=manifest,evidence=pages,
                                crops=folder/f'round{i}-crops')
         passed = len(pages)==len(refs) and all(page['passed'] for page in pages)
+        restored = protect_labels(history,pages,ppt,next_deck)
+        if restored:
+            passed = False
+            moved += len(restored)
         report['rounds'].append({'round':i,'pages':pages,'grayscaleMAE':scores,'passed':passed,
-                                 'candidateKey':key,'suggestedMoves':moved})
+                                 'candidateKey':key,'suggestedMoves':moved,'labelRegressions':restored})
         if report['fontWarnings']:
             report['stopReason'] = 'unspecified-font'
             break
@@ -75,6 +86,22 @@ def render_rounds(folder, sources, report, staging):
                 break
             best = scores
             report['selected'] = i
+        # 首轮优先校正大幅基线偏移。第二轮起并行试排已稳定的标签，不再等待整套停止移动。
+        # 若回退后恰好重复旧稿，用旧稿已实测的固定框证据试排遗漏对象，无需重复渲染。
+        if next_deck and not passed and probed<2 and (not moved or i>=2):
+            prior = seen.get(deck_key(next_deck)) if next_deck.is_file() else None
+            baseline = folder/f'round{prior}.pptx' if prior else ppt
+            observations = report['rounds'][prior-1]['pages'] if prior else pages
+            if not prior or set(label_groups(observations))-attempted:
+                probe = refine(baseline,observations,refs,manifest,next_deck,render,
+                               changed=changed if not prior else (),attempted=attempted)
+                if probe:
+                    report['rounds'][-1]['typographyProbe'] = dict(probe,baseline=baseline.name)
+                    probed += int(bool(probe['slides']))
+                    moved += len(probe['chosen'])
+                    report['rounds'][-1]['suggestedMoves'] = moved
+                    changed = {(entry['slide']-1,entry['shape']) for entry in probe['chosen']}
+                    attempted.update((r['slide']-1,r['shape']) for r in probe.get('attempted',probe['chosen']))
         if not moved or not next_deck:
             report['stopReason'] = 'no-moves' if not moved else 'round-limit'
             break
