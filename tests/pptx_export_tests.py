@@ -15,7 +15,7 @@ from pptx import Presentation
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'skills/drawio/scripts/academic'))
 from editable_pptx import export
-from pptx_checks import endpoint_boxes, inspect_frame, reference_frame, REPLICATE_LIMIT
+from pptx_checks import endpoint_boxes, inspect_frame, reference_frame, REPLICATE_LIMIT, connection_sites
 from pptx_loop import run
 from pptx_review import review
 
@@ -158,6 +158,41 @@ class Deck(unittest.TestCase):
         self.assertIn('Layer2',[s.text for s in slides[1].shapes if s.has_text_frame])
         with self.assertRaisesRegex(FileNotFoundError, 'case.p1.png'):
             run(self.folder/'missing-reference',[source])
+        missing = self.folder/'missing-reference'
+        self.assertFalse(list(missing.glob('selected.*')))
+        errors = json.loads((missing/'qa.json').read_text())['errors']
+        self.assertEqual([(e['sourcePage'],e['reference']) for e in errors],[(1,'case.p1.png'),(2,'case.p2.png')])
+
+    def test_source_bend_branch_directions_and_crossing(self):
+        trunk = '<path id="trunk" d="M260 120H460" stroke="black" fill="none"/>'
+        self.shapes(TIP+trunk+'<path id="leg" d="M360 120V44H410" fill="none" stroke="black" marker-end="url(#tip)"/>')
+        sites = list(connection_sites(self.manifest[0]['wires'],6350))
+        junction, = [r for r in sites if r['kind']=='branch']
+        self.assertEqual({d['object'] for d in junction['directions']},{'leg','trunk'})
+        turn, = [r for r in sites if r['kind']=='bend']
+        self.assertEqual([d['markedEnds'] for d in turn['directions']],[[],['end']])
+        self.assertEqual(turn['directions'][0]['to'],turn['directions'][1]['from'])
+        self.shapes(trunk+'<path id="bridge" d="M360 80V180" stroke="black" fill="none"/>')
+        wire = self.manifest[0]['wires']
+        frame = Image.new('RGB',(1920,1080),'#bcd')
+        report = inspect_frame(frame,frame,self.png,[],6350,wires=wire)
+        types = [r['kind'] for r in report['checks']]
+        self.assertIn('crossing',types)
+        self.assertNotIn('branch',types)
+        self.assertTrue(report['passed'])
+        self.assertEqual(len(report['manualReview']),1)
+        self.assertEqual(len(report['checks']),len({r['id'] for r in report['checks']}))
+
+    def test_midspan_gap_fails_without_endpoint_changes(self):
+        self.shapes(LINE.format(''),libreoffice=True)
+        wire = self.manifest[0]
+        ref = Image.new('RGB',(1920,1080),'#eeeeee')
+        ImageDraw.Draw(ref).line((702,540,1217,540),'black',7)
+        actual = ref.copy()
+        ImageDraw.Draw(actual).rectangle((944,535,968,545),'#eeeeee')
+        report = inspect_frame(ref,actual,self.png,wire['endpoints'],6350,wires=wire['wires'])
+        self.assertFalse(report['passed'])
+        self.assertEqual({r['kind'] for r in report['checks'] if not r['passed']},{'interior'})
 
     def test_mx_stencil_and_child_edge_label_fail_closed(self):
         for cell in ('<mxCell id="a" style="shape=mxgraph.cisco.router"><mxGeometry/></mxCell>',
@@ -223,7 +258,12 @@ class Deck(unittest.TestCase):
         with patch('pptx_loop.subprocess.run',side_effect=fake_render), self.assertRaisesRegex(ValueError,'No selected'):
             run(folder,[self.svg])
         self.assertEqual(list(folder.glob('selected.*')),[])
-        self.assertIsNone(json.loads((folder/'qa.json').read_text())['selected'])
+        report = json.loads((folder/'qa.json').read_text())
+        self.assertIsNone(report['selected'])
+        page = report['rounds'][0]['pages'][0]
+        self.assertEqual((page['source'],page['slide']),('case.svg',1))
+        for key in ('referenceCrop','renderedCrop'):
+            self.assertTrue((folder/page['checks'][1][key]).is_file())
 
 
 if __name__ == '__main__':

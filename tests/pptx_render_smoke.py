@@ -14,6 +14,9 @@ BOXES = ('<rect x="40" y="60" width="220" height="120" fill="#CFE7F2"/>'
 OUTSIDE = BOXES.replace('x="460" y="60" width="220"', 'x="476" y="60" width="204"')
 SPLIT = ('<path d="M260 120H330 M390 120H460" fill="none" stroke="#135A79" '
          'stroke-width="2" marker-end="url(#tip)"/>')
+TRUNK = BOXES+'<path id="trunk" d="M260 120H460" stroke="#135A79" stroke-width="5" fill="none"/>'
+BRANCH = TRUNK+'<path id="branch" d="M360 120V44H410" stroke="#135A79" stroke-width="5" fill="none"/>'
+CROSSING = TRUNK+'<path id="bridge" d="M360 60V180" stroke="#135A79" stroke-width="5" fill="none"/>'
 MIXED = """
 <rect x="15" y="14" width="690" height="212" rx="12" fill="#F6F9FC" stroke="#9CB9D0"/>
 <text x="48" y="64" font-family="Arial" font-size="24" font-weight="bold" fill="#183D53">MRG<tspan>-GCN</tspan></text>
@@ -33,7 +36,7 @@ def smoke(directory):
     files = []
     for name, data in [('plain',BOXES+LINE.format('')),
                        ('arrow',BOXES+LINE.format('marker-end="url(#tip)"')),
-                       ('mixed',MIXED),
+                       ('mixed',MIXED), ('junction',BRANCH), ('crossing',CROSSING),
                        ('split',OUTSIDE+SPLIT),
                        ('forward',OUTSIDE+LINE.format('marker-end="url(#tip)"'))]:
         svg = directory/(name+'.svg')
@@ -43,7 +46,13 @@ def smoke(directory):
         svg.write_text(SVG.format(marker+data), encoding='utf8')
         subprocess.run(['rsvg-convert','-w','2160','-o',str(svg.with_suffix('.png')),str(svg)],check=True)
         files.append(svg)
-    run(directory/'positive',files)
+    passed = run(directory/'positive',files)
+    selected = passed['rounds'][passed['selected']-1]['pages']
+    sites = {page['reference']:{c['kind'] for c in page['checks']} for page in selected}
+    if not {'bend','branch'} <= sites['junction.png']:
+        raise AssertionError('Missing bend or branch check')
+    if 'branch' in sites['crossing.png'] or 'crossing' not in sites['crossing.png']:
+        raise AssertionError('Crossing inferred as a junction')
 
     # 负例只移除末箭头，分别覆盖箭头朝向线内及线外的情况。
     for source, kind, name in [('arrow','end','negative'),('forward','end-center','negative-forward')]:
@@ -63,6 +72,33 @@ def smoke(directory):
         checks = {r['kind']: r for r in report['rounds'][0]['pages'][0]['checks']}
         if not checks['page']['passed'] or checks[kind]['passed'] or list(negative.glob('selected.*')):
             raise AssertionError('Expected global pass, endpoint failure and no accepted file')
+
+    # 移动分叉并保留输出端点。另用白色块覆盖直段中部，保证断连没有改变任何端点。
+    for name, data, expected in [
+        ('shift', BRANCH.replace('M360 120','M372 120'), 'branch'),
+        ('gap', BRANCH+'<rect x="313" y="110" width="9" height="20" fill="#fff"/>', 'interior')
+    ]:
+        candidate = directory/(name+'.svg')
+        candidate.write_text(SVG.format(data), encoding='utf8')
+        shutil.copyfile(directory/'junction.png',candidate.with_suffix('.png'))
+        folder = directory/('negative-'+name)
+        try:
+            run(folder,[candidate])
+        except ValueError as exc:
+            if 'No selected' not in str(exc):
+                raise
+        else:
+            raise AssertionError(f'{name} incorrectly accepted')
+        checks = json.loads((folder/'qa.json').read_text(encoding='utf8'))['rounds'][0]['pages'][0]['checks']
+        bad = [c for c in checks if not c['passed']]
+        if not checks[0]['passed'] or not any(c['kind']==expected for c in bad) or list(folder.glob('selected.*')):
+            raise AssertionError(f'{name} should pass globally and fail locally')
+        if name=='gap' and any(c['kind']!='interior' for c in bad):
+            raise AssertionError('Gap example should leave all other checks intact')
+        for c in bad:
+            for part in ('referenceCrop','renderedCrop'):
+                if not (folder/c[part]).is_file():
+                    raise AssertionError('Missing diagnostic crop')
 
     # 多页用独立的 PDF 文本提取验证页序和边标签，不把这项检查冒充像素比较。
     drawio = directory/'multi.drawio'
