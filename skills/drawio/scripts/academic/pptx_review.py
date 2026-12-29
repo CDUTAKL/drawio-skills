@@ -1,30 +1,45 @@
 """Review a rendered native deck against ordered reference PNGs, optionally adjust baselines."""
-import sys,re,zipfile,fitz,numpy as np
+import sys,re,zipfile,numpy as np
+import pymupdf as fitz
 from PIL import Image
 from pptx import Presentation
 from pathlib import Path
 from io import BytesIO
-from lxml import etree as ET
+from pptx_checks import WIDTH, HEIGHT, reference_frame, inspect_frame
 
-def review(deck,pdf,refs,nextfile=None):
- doc=fitz.open(pdf);prs=Presentation(deck)
- assert len(doc)==len(refs)==len(prs.slides)
+def review(deck,pdf,refs,nextfile=None,*,manifest=None,evidence=None):
+ with fitz.open(pdf) as doc:
+  return _review(deck,doc,refs,nextfile,manifest,evidence)
+
+
+def _review(deck,doc,refs,nextfile,manifest,evidence):
+ prs=Presentation(deck)
+ if not refs or len(doc)!=len(refs) or len(refs)!=len(prs.slides) or (manifest is not None and len(manifest)!=len(refs)):
+  raise ValueError('Presentation, reference and PDF page counts must match')
  with zipfile.ZipFile(deck) as z:
   for name in z.namelist():
    if name.startswith('ppt/') and name.endswith('.xml'):
     b=z.read(name)
     if re.search(rb'<a:(outerShdw|innerShdw|prstShdw)\b',b):raise ValueError('shadow: '+name)
- width=1920;height=1080
- assert abs(prs.slide_width/prs.slide_height-width/height)<.001
+ width=WIDTH;height=HEIGHT
+ if abs(prs.slide_width/prs.slide_height-width/height)>=.001:raise ValueError('Expected a 16:9 deck')
+ checks=[]
  unit=prs.slide_width/width;problems=[];edits=[];scores=[];moved=0
  for i,(page,slide,ref) in enumerate(zip(doc,prs.slides,refs)):
-  src=Image.open(ref).convert('RGBA')
-  sc=.965*min(width/src.width,height/src.height)
-  size=tuple(round(d*sc) for d in src.size)
-  a=Image.new('RGB',(width,height),'white');im=src.resize(size,Image.Resampling.LANCZOS)
-  a.paste(im,((width-size[0])//2,(height-size[1])//2),im)
-  pix=page.get_pixmap(matrix=fitz.Matrix(2,2))
-  b=Image.frombytes('RGB',(pix.width,pix.height),pix.samples).crop((0,0,width,height))
+  entry=manifest[i] if manifest is not None else {}
+  if abs(page.rect.width/page.rect.height-width/height)>=.001:raise ValueError('Expected a 16:9 PDF')
+  a=reference_frame(ref,entry.get("aspect"))
+  scale=width/page.rect.width
+  pix=page.get_pixmap(matrix=fitz.Matrix(scale,scale))
+  b=Image.frombytes('RGB',(pix.width,pix.height),pix.samples).resize((width,height))
+  endpoints=entry.get('endpoints')
+  if endpoints is None:
+   endpoints=[]
+   for q in slide.shapes:
+    if not q._element.tag.endswith('}cxnSp'):continue
+    start,end=(q.begin_x,q.begin_y),(q.end_x,q.end_y)
+    endpoints.extend([dict(side='start',point=start,toward=end),dict(side='end',point=end,toward=start)])
+  checks.append(inspect_frame(a,b,ref,endpoints,unit))
   lines=[s for block in page.get_text('dict')['blocks'] for line in block.get('lines',[]) for s in line['spans']]
   fonts=set()
   for s in lines:
@@ -50,7 +65,7 @@ def review(deck,pdf,refs,nextfile=None):
     moves.append(best)
     if nextfile:q.top+=round(best*unit)
   scores.append(float(err.mean()));moved+=len(moves)
-  print(Path(ref).stem,'N',len(slide.shapes),'text',nt,'CJK',','.join(sorted(fonts)),'MAE',round(err.mean(),3),'ink',round(err[mask].mean(),2),'moves',len(moves))
+  print(Path(ref).stem,'N',len(slide.shapes),'text',nt,'CJK',','.join(sorted(fonts)),'MAE',round(err.mean(),3),'ink',round(err[mask].mean(),2) if mask.any() else None,'moves',len(moves),'gate',checks[-1]['passed'])
   # Native-object edit and reopen test uses a disposable in-memory copy.
   edits.append([next((q for q in slide.shapes if getattr(q,'text','')),None)]+[next((q for q in slide.shapes if q._element.tag.endswith('}'+k) and not getattr(q,'text','')),None) for k in ('sp','cxnSp')])
  if problems:raise ValueError(str(problems[:12]))
@@ -66,7 +81,9 @@ def review(deck,pdf,refs,nextfile=None):
   for j,obj in enumerate(items):
    if obj is None:continue
    new=next(q for q in slide.shapes if q.shape_id==obj.shape_id)
-   assert (new.text=='回读测试' if not j else new.left==123456)
+   if not (new.text=='回读测试' if not j else new.left==123456):raise ValueError('Native edit roundtrip failed')
+ if evidence is not None:evidence.extend(checks)
+ elif not all(row['passed'] for row in checks):raise ValueError('Rendered page or local region failed comparison')
  return scores,moved
 if __name__=='__main__':
  review(sys.argv[1],sys.argv[2],sys.argv[4:],None if sys.argv[3]=='-' else sys.argv[3])

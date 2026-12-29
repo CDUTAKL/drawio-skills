@@ -52,6 +52,13 @@ test('skill metadata descriptions stay within installer limits', () => {
   }
 })
 
+test('base and academic descriptions fit the shared 800 character routing budget', () => {
+  const descriptions = ['drawio', 'drawio-academic-skills'].map(name =>
+    readDescription(resolve(PROJECT_ROOT, 'skills', name, 'SKILL.md'))
+  )
+  assert.ok(descriptions.join('').length <= 800)
+})
+
 test('image icon resolver stays bundled and offline', () => {
   const packageJson = JSON.parse(readFileSync(resolve(PROJECT_ROOT, 'package.json'), 'utf8'))
   const resolverText = readFileSync(

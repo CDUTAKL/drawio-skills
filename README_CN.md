@@ -1,11 +1,13 @@
 # Draw.io Skill
 
+[CDUTAKL 维护分支](https://github.com/CDUTAKL/drawio-skills) · [李永航的上游项目](https://github.com/bahayonghang/drawio-skills) · [MIT 许可](LICENSE)
+
 [![Deploy Docs](https://github.com/CDUTAKL/drawio-skills/actions/workflows/deploy-docs.yml/badge.svg)](https://github.com/CDUTAKL/drawio-skills/actions/workflows/deploy-docs.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://spdx.org/licenses/MIT.html)
 
 > **重要说明**：Draw.io Skill 是 **YAML-first、离线优先的 Base 工作流**。默认路径是 `YAML/CLI -> .drawio`，再由 draw.io Desktop 给出 **300dpi PNG**（无 Desktop 时独立 SVG fallback）。sidecar 放在工作目录。[next-ai-draw-io](https://github.com/DayuanJiang/next-ai-draw-io) MCP 服务（`@next-ai-drawio/mcp-server`）只作为 Base Skill 的可选浏览器精修层，不是硬依赖。
 >
-> **图表复刻推荐**：对于复刻 draw.io 图表的需求，推荐使用 [drawio-scientific-illustrator](https://github.com/bahayonghang/drawio-scientific-illustrator/tree/dev) 的 `dev` 分支，其复刻效果显著优于使用本 skill 库。
+> **可编辑幻灯片**。独立的 Python 脚本支持 SVG 和多页 draw.io 转换。导出后逐页核验，并检查每条连线的两端。操作方法和支持范围见[可编辑 PPTX 指南](skills/drawio/references/docs/editable-pptx.md)。
 
 [English](./README.md) | [中文文档](./README_CN.md) | [在线文档](https://cdutakl.github.io/drawio-skills/zh/)
 
@@ -60,23 +62,7 @@ Academic Overlay 只使用前两条路径。它不创建、不要求、不路由
 
 ## 安装
 
-### 图表复刻项目级安装（推荐）
-
-如果需要复刻 draw.io 图表，推荐在项目级安装 [drawio-scientific-illustrator](https://github.com/bahayonghang/drawio-scientific-illustrator/tree/dev) 的 `dev` 分支（复刻效果优于本 skills 库）：
-
-- **Claude Code（项目级安装）**：
-
-  ```bash
-  git clone -b dev https://github.com/bahayonghang/drawio-scientific-illustrator.git .claude/skills/drawio-scientific-illustrator
-  ```
-
-- **Codex（项目级安装）**：
-
-  ```bash
-  git clone -b dev https://github.com/bahayonghang/drawio-scientific-illustrator.git .agents/skills/drawio-scientific-illustrator
-  ```
-
-其它宿主（Grok Build、Kimi Code、OMP）使用 [harness 矩阵](./skills/drawio/references/docs/harness-compatibility.md) 中的 native 路径。Codex 是 `.agents/skills`，不是 `.codex/skills`。
+论文绘图请从 CDUTAKL 仓库安装两个同级技能，并核对两份 `SKILL.md` 的版本一致。不同宿主的目录见 [harness 矩阵](./skills/drawio/references/docs/harness-compatibility.md)。
 
 ### 标准 Base Skill 安装
 
@@ -290,7 +276,7 @@ node skills/drawio/scripts/cli.js skills/drawio/references/examples/vendor-devic
 | `raster-replicate` | 可信结构化视觉抽取 | `raster-extraction` |
 | `postprocess` | canonical YAML / `.drawio` | `postprocess mermaid\|explain\|relabel\|restyle\|heatmap\|html` |
 
-交付的 postprocess 操作恰好为 `mermaid`、`explain`、`relabel`、`restyle`、`heatmap` 与无脚本 `html`；runbook、动画 SVG、tube/sequence layout、compression、buildup、PPTX、timelapse 与 PR diff 均为 defer，并非隐藏命令。确定性路径是命令证据；Desktop、provider、browser/MCP 与视觉模型运行在未执行时仍报告为 missing evidence。完整的上游任务到能力映射见 `skills/drawio/references/docs/upstream-capability-compatibility.md`。
+交付的 postprocess 操作恰好为 `mermaid`、`explain`、`relabel`、`restyle`、`heatmap` 与无脚本 `html`；runbook、动画 SVG、tube/sequence layout、compression、buildup、Node postprocess 内置 PPTX 命令、timelapse 与 PR diff 均为 defer，并非隐藏命令。确定性路径是命令证据；Desktop、provider、browser/MCP 与视觉模型运行在未执行时仍报告为 missing evidence。完整的上游任务到能力映射见 `skills/drawio/references/docs/upstream-capability-compatibility.md`。
 
 ## 文档入口
 

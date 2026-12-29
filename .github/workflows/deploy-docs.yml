@@ -46,6 +46,9 @@ jobs:
       - name: Check editable typography
         run: python -B skills/drawio/scripts/academic/test_calibrate_type.py
 
+      - name: Check editable slide export and rendered regions
+        run: python -B tests/pptx_export_tests.py
+
       - name: Run quality gate
         run: npm run ci
         env:

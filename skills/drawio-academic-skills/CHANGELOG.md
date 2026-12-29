@@ -6,6 +6,11 @@
 
 - Add final export measurements for font fidelity, label clearance, publication scale, render consistency and editable text.
 
+## 3.0.0 (candidate)
+
+- Require one reference PNG per draw.io page and explicit review of endpoints, scripts and edge labels in the selected render.
+- Document the shared PowerPoint acceptance checks and their limits. Keep all execution in the sibling base.
+
 ## 2.9.1 (2026-12-26)
 
 - Run editable typography checks on Ubuntu and Windows pull requests and before publishing the documentation. The overlay still requires the sibling base skill.
