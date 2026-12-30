@@ -1,9 +1,9 @@
 ---
 name: drawio
-version: "2.9.1"
-description: "Create, edit, replicate, import, and export draw.io diagrams with an offline YAML-first workflow: architecture, network topologies, flowcharts, UML/ER, org charts, Mermaid/CSV conversion, existing .drawio bundles, style presets, themes, and non-publication formula diagrams. For publication figures (paper, thesis, IEEE, camera-ready) use drawio-academic-skills instead."
+version: "3.0.0"
+description: "Use when creating, editing, replicating, importing, or exporting draw.io diagrams with offline YAML for architecture, network topologies, flowcharts, UML/ER, org charts, Mermaid/CSV conversion, existing .drawio bundles, style presets, themes, and non-publication formula diagrams. For publication figures (paper, thesis, IEEE, camera-ready) use drawio-academic-skills."
 license: MIT
-homepage: https://github.com/bahayonghang/drawio-skills
+homepage: https://github.com/CDUTAKL/drawio-skills
 compatibility: "Node 20+ for the YAML/CLI workflow. draw.io Desktop produces the default 300dpi PNG (plus PDF/JPG or embedded .drawio.svg); without it, image exports fall back to a standalone SVG. No MCP server is required for offline authoring; the optional live-refinement backend needs a browser/MCP provider."
 platforms: [macos, linux, windows]
 metadata:
@@ -60,7 +60,7 @@ Choose the route first, then load only that route's references. All paths below 
 - `architecture` — system/software architecture, microservice or cloud-service maps with role-based color coding, plus AI agent / RAG / memory diagrams（架构、微服务、云架构、agent、RAG、记忆、multi-agent、工具调用；非拓扑、非论文）→ `workflows/create.md`, `docs/architecture-diagrams.md`, `docs/agent-diagrams.md`, `docs/design-system/README.md`
 - `edit` — modify an existing sidecar bundle or imported `.drawio` → `workflows/edit.md`, `docs/migration-readiness.md`
 - `replicate` — redraw an uploaded image, screenshot, SVG, or reference diagram → `workflows/replicate.md`, `docs/design-system/README.md`, `docs/design-system/specification.md`, `docs/design-system/color-guide.md`
-- `palette` — palette, colorblind safety, grayscale/black-and-white printing, or multi-category distinction → `docs/design-system/color-guide.md`, `docs/design-system/themes.md`, `docs/design-system/specification.md`, `examples/palettes/README.md`
+- `palette` — palette, colorblind safety, grayscale/black-and-white printing, or multi-category distinction → `docs/design-system/color-guide.md`, `docs/design-system/themes.md`, `docs/design-system/specification.md`, `references/examples/palettes/README.md`
 - `math-formula` — formulas, equations, LaTeX, AsciiMath, MathJax, or Chinese formula keywords → `docs/math-typesetting.md`, `docs/design-system/formulas.md`
 - `stencil-heavy` — cloud, AI brand, SysML, BPMN, network gear, or exact draw.io shape work → `docs/stencil-library-guide.md`, `docs/upstream-capability-compatibility.md`, `official/xml-reference.md`, `official/style-reference.md`
 - `network-topology` — network topology, VLAN / subnet / gateway, campus / data-center / cloud network maps（拓扑、子网、网关、VLAN）→ `docs/ieee-network-diagrams.md`, `docs/stencil-library-guide.md`, `official/xml-reference.md`
@@ -164,25 +164,28 @@ End with a concise report: deliverables written with paths; the intermediate wor
 
 ## Editable PowerPoint export
 
-For 可编辑PPT、在PPT里修改论文图、PowerPoint or PPTX editing requests, use the sibling base scripts/academic/editable_pptx.py exporter. Choose approved revision by content. Prefer the most recent editable SVG when an older draw.io differs. Preserve original files. From this skill directory run
+For 可编辑PPT、在PPT里修改论文图、PowerPoint or PPTX editing, use the approved source revision. Keep the original files. Run the following from this skill directory. The first command creates an unchecked working deck. The second creates a new deck, renders each slide in LibreOffice and checks it against the approved PNGs.
 
 ```sh
-python3 ../drawio/scripts/academic/editable_pptx.py result.pptx input.svg other.drawio
+python3 scripts/academic/editable_pptx.py working.pptx figure.svg other.drawio
+python3 scripts/academic/pptx_loop.py new-review figure.svg other.drawio
 ```
 
-Requires python-pptx 1.x, lxml, fonttools and Pillow. One 16:9 slide per input. Check the first page only of each draw.io input or split multipage files before conversion. Supported subset covers flat basic mxGraph rectangles, labels, triangles and explicit point edges, basic SVG text, rectangles, circles, straight paths and simple two-stop gradients. Check for unsupported features before use. Special stencils, implicit routes, nested transforms, clipping, HTML math, images and curves require a dedicated conversion. Never claim full fidelity for these. Connectors are editable line segments, not bound to moving nodes. Formulas are text components, not Office equations. Dense matrices use separate shapes.
+Read [native PPTX export and acceptance](references/docs/editable-pptx.md) for dependencies, supported geometry and limits. Use one reference per page, such as `figure.png` or `other.p1.png` and `other.p2.png`. Preserve ordinary text, superscript and subscript runs, translated groups, straight connectors and both arrow ends. Open, solid, unfilled SVG Béziers stay editable. Prepare special stencils, implicit routes, HTML math, clips, elliptical arcs and other curve styles separately. Declare a font family and size directly or by inheritance. Check fixed source label and script crops, native text and positioned PDF characters. Withhold automatic selection for uncertain text evidence. Never flatten a slide into a picture.
 
-Reopen, count native text, shapes and connectors, test an edit on a temporary copy and verify after saving. Render every slide in PowerPoint or LibreOffice and compare with source. Check East Asian fonts, math baselines, shadows, colorbars, arrow endpoints and clipping. Repair and re-export. Disclose test renderer, font dependencies and discrepancies. Deliver the actual PPTX with preview. Do not flatten the slide to a screenshot.
+### Rendered PPTX QA v3
 
-### Rendered PPTX QA v2
+Require unique object IDs per slide. Regenerate an older deck with duplicate IDs from its source. Text adjustments must preserve characters, object order and non-text artwork. On rotated axis labels, verify the reading direction and script offsets in the rendered PDF.
 
-For native editable figures require an approved matching PNG beside each SVG or drawio. Use a fresh output directory and the following command from the skill directory. Keep the latest revision by content. Python dependencies also include numpy and PyMuPDF. LibreOffice soffice must be on PATH.
+Before fitting SVG labels, run `python3 scripts/academic/pptx_source_probe.py source-check.json figure.svg` with the approved PNG on the target machine. Recheck font rendering if the unchanged source already differs. Keep the reference and native scores fixed.
 
-```sh
-python3 ../drawio/scripts/academic/pptx_loop.py new-review figure.svg another.drawio
-```
+Inspect the one optional stroke pass in `strokeVerification` before calibrating mixed Chinese and Latin text. Keep all fixed source boxes, including failed ones. Use `DRAWIO_FREEZE_STROKES=1` to lock every connector from the start. For SVG inputs, `pptx_control.py` reports the independent SVG-to-PDF baseline, glyph displacement and symbol substitutions. Read whole-page and all-checks results separately.
 
-The exporter maps Chinese using localized macOS family names, Latin and math runs using the source face and italic style, and disables theme and object shadows. Confirm the intended faces on the target OS. The reviewer checks Chinese PDF spans for unapproved fallback, flags package shadows, edits native objects in memory, and estimates bounded vertical shifts from reference bands. Review actual symbols, missing characters, rotated labels, font weights and connectivity manually. Use the rendered results, not only font metadata. Compare 1920×1080 mean absolute grayscale error and visual appearance. Retain the better render if correction regresses a page. Never describe the error as percent fidelity. The input must be one diagram per file with matching aspect and exact PNG crop. Keep original files and report renderer differences. Never distribute font files without permission.
+For persistent spacing at unspaced CJK and Latin boundaries, `pptx_phrases.py` can create a separate, editable word group diagnostic from an unselected SVG review. Use it only when word-level editing is acceptable. Recheck its actual PDF. Keep the original single-label score.
+
+For publication files after editing, use `pptx_print.py` with its paired `canvas.json`, then `pptx_print_check.py` against approved references. This separate native-object readback cannot certify how PowerPoint or LibreOffice displays the deck. See the native PPTX guide above for commands, supported edits and manual checks.
+
+Read `qa.json`. A failed page, endpoint, bend, junction or line interior blocks that candidate. Inspect the paired reference and PDF crops. Resolve each `manualReview` entry from the source semantics before delivery. Crossings alone do not establish connectivity. Never deliver a diagnostic round as an accepted file. Inspect the selected PDF and reopen the matching PPTX on the intended platform. Check fonts, script offsets, shadows, colorbars, edge labels and arrow directions. Retain the PNG crops used to check branches and compact formulas. Disclose the renderer, missing checks and differences. The normalized RGB difference is not a percent fidelity score.
 
 ### Calibrating native text against an approved PNG
 

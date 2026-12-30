@@ -110,7 +110,13 @@ test('promotes shipped routes across skills, interfaces, docs, and release evide
   for (const operation of SHIPPED_POSTPROCESS) assert.match(baseSkill, new RegExp(`\\b${operation}\\b`))
   assert.match(academicSkill, /upstream-capability-compatibility\.md/)
 
-  const baseDescription = 'Create, edit, replicate, import, and export draw.io diagrams with an offline YAML-first workflow: architecture, network topologies, flowcharts, UML/ER, org charts, Mermaid/CSV conversion, existing .drawio bundles, style presets, themes, and non-publication formula diagrams. For publication figures (paper, thesis, IEEE, camera-ready) use drawio-academic-skills instead.'
+  for (const skill of [baseSkill, academicSkill]) {
+    assert.match(skill, /^description: "Use when /m)
+    assert.match(skill, /^homepage: https:\/\/github\.com\/CDUTAKL\/drawio-skills$/m)
+  }
+  assert.ok(baseSkill.includes('`references/examples/palettes/README.md`'))
+  assert.ok(existsSync(resolve(ROOT, 'skills/drawio/references/examples/palettes/README.md')))
+  const baseDescription = 'Use when creating, editing, replicating, importing, or exporting draw.io diagrams with offline YAML for architecture, network topologies, flowcharts, UML/ER, org charts, Mermaid/CSV conversion, existing .drawio bundles, style presets, themes, and non-publication formula diagrams. For publication figures (paper, thesis, IEEE, camera-ready) use drawio-academic-skills.'
   assert.match(baseSkill, new RegExp(`description: "${baseDescription.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`))
   assert.match(baseSkill, new RegExp(`version: "${packageJson.version}"`))
   assert.match(academicSkill, new RegExp(`version: "${packageJson.version}"`))

@@ -5,6 +5,17 @@ Format follows Keep a Changelog; this project uses date-based entries.
 This is the repository-level summary; authoritative per-skill detail lives in
 `skills/drawio/CHANGELOG.md` and `skills/drawio-academic-skills/CHANGELOG.md`.
 
+## 3.0.0 (2026-12-30)
+
+- Calibrate editable bilingual labels and connected thin strokes against native renders. Keep the original crops and compare the source PDF rasterization separately.
+- Rebuild vector and raster publication files from supported native PowerPoint objects, with independent visual checks and font evidence.
+- Preserve SVG runs, translated groups, simple marker geometry, draw.io pages and edge labels as native slide objects.
+- Apply start and end markers once per complete SVG path. Check both centered and inward endpoint crops, including outward-pointing markers and subpath gaps.
+- Check bends, junction candidates, and line interiors against the rendered PDF. Separate crossings for manual review, report missing references, save diagnostic crops, and fill right-angle miter gaps with native geometry.
+- Require active RGB error at or below 0.035 on each full slide and connector endpoint. Failed review rounds remain diagnostic files and cannot become selected files.
+- Keep the two skill descriptions within 800 characters combined. Two independent reviews per wording classified the same 26 prompts into 11 base, nine academic and six unrelated requests. All four contrast pairs retained their routes. This checks wording only.
+- Document unsupported conversions and verify positive and negative examples. Native export remains an optional Python workflow.
+
 ## 2.9.1 (2026-12-26)
 
 - Fix Desktop fallback tests across platforms and restore Ubuntu and Windows pull request checks.

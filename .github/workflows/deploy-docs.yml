@@ -46,6 +46,11 @@ jobs:
       - name: Check editable typography
         run: python -B skills/drawio/scripts/academic/test_calibrate_type.py
 
+      - name: Check native PPTX, glyphs, strokes and readback
+        run: python -B -m unittest discover -s tests -p "pptx_*_tests.py" -v
+        env:
+          PYTHONUTF8: '1'
+
       - name: Run quality gate
         run: npm run ci
         env:

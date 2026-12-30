@@ -396,6 +396,38 @@ test('quality workflow is a read-only pull_request gate', () => {
   assert.equal(findStep(job, (step) => /provider|MCP|Desktop/i.test(`${step.name || ''} ${step.run || ''}`)), undefined)
 })
 
+test('both workflow gates discover native tests and PRs replay editable CJK content', () => {
+  for (const [file, job] of [[QUALITY_WORKFLOW, 'quality'], [DEPLOY_WORKFLOW, 'build']]) {
+    const steps = collectJobSteps(parseYaml(readFileSync(file, 'utf8')).jobs[job])
+    const check = steps.findIndex((s) => s.run === 'python -B -m unittest discover -s tests -p "pptx_*_tests.py" -v')
+    assert.ok(check >= 0 && check < steps.findIndex((s) => s.run === 'npm run ci'))
+    assert.equal(steps[check].if, undefined)
+    assert.equal(steps[check]['continue-on-error'], undefined)
+    assert.equal(steps[check].env.PYTHONUTF8, '1')
+  }
+  const steps = collectJobSteps(parseYaml(readFileSync(QUALITY_WORKFLOW, 'utf8')).jobs.render)
+  const fonts = steps.findIndex((s) => /fonts-noto-cjk/.test(s.run))
+  const proof = steps.findIndex((s) => s.run === 'python -B tests/pptx_print_smoke.py "$RUNNER_TEMP/print-check"')
+  assert.ok(fonts >= 0 && proof > fonts)
+  assert.equal(steps[proof].if, undefined)
+  assert.equal(steps[proof]['continue-on-error'], undefined)
+})
+
+test('pull requests render native slides and enforce paired negative controls', () => {
+  const { render } = parseYaml(readFileSync(QUALITY_WORKFLOW, 'utf8')).jobs
+  assert.equal(render['runs-on'], 'ubuntu-24.04')
+  assert.equal(render.if, undefined)
+  assert.equal(render.permissions, undefined)
+  assert.equal(render['continue-on-error'], undefined)
+  assert.equal(findStep(render, (s) => s.uses?.startsWith('actions/checkout@')).with['persist-credentials'], false)
+  const steps = collectJobSteps(render)
+  const packages = steps.findIndex((s) => /libreoffice-impress/.test(s.run) && /librsvg2-bin/.test(s.run))
+  const smoke = steps.findIndex((s) => s.run?.includes('tests/pptx_render_smoke.py'))
+  assert.ok(packages >= 0 && packages < smoke)
+  assert.equal(steps[smoke].if, undefined)
+  assert.equal(steps[smoke].run, 'python -B tests/pptx_render_smoke.py "$RUNNER_TEMP/render-check"')
+})
+
 test('deploy workflow stays release-only and reuses the quality gate', () => {
   const text = readFileSync(DEPLOY_WORKFLOW, 'utf8')
   const workflow = parseYaml(text)

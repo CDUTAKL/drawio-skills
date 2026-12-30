@@ -1,13 +1,15 @@
 # Draw.io Skill
 
-[四库统一版本清单](VERSIONS.md) · [EVCS 主仓库（私有）](https://github.com/CDUTAKL/EVCS-StationGraph-EventResidual/tree/main)
+[v3.0.0 · Download and release notes](https://github.com/CDUTAKL/drawio-skills/releases/tag/v3.0.0)
+
+[CDUTAKL fork](https://github.com/CDUTAKL/drawio-skills) · [Original project by 李永航](https://github.com/bahayonghang/drawio-skills) · [MIT license](LICENSE)
 
 [![Deploy Docs](https://github.com/CDUTAKL/drawio-skills/actions/workflows/deploy-docs.yml/badge.svg)](https://github.com/CDUTAKL/drawio-skills/actions/workflows/deploy-docs.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://spdx.org/licenses/MIT.html)
 
 > **Important**: Draw.io Skill is a **YAML-first, offline-first base workflow**. The default path is local generation through `YAML/CLI -> .drawio` plus a **300dpi PNG** via draw.io Desktop (standalone SVG fallback without Desktop). Keep sidecars in a work directory. The [next-ai-draw-io](https://github.com/DayuanJiang/next-ai-draw-io) MCP server (`@next-ai-drawio/mcp-server`) is optional **live refinement** for the base skill only, not a hard dependency.
 >
-> **Recommendation for Diagram Replication**: For replicating draw.io diagrams, using the `dev` branch of [drawio-scientific-illustrator](https://github.com/bahayonghang/drawio-scientific-illustrator/tree/dev) produces significantly better results than using this skills package.
+> **Editable slides**. The [PowerPoint guide](skills/drawio/references/docs/editable-pptx.md) covers native SVG and draw.io conversion, final page checks, and local endpoint comparisons. The optional Python workflow is separate from the Node postprocess commands.
 
 [English](./README.md) | [中文文档](./README_CN.md) | [Documentation](https://cdutakl.github.io/drawio-skills/)
 
@@ -62,23 +64,7 @@ Academic overlay uses the first two paths only. It does not create, require, or 
 
 ## Install
 
-### Project-level Installation for Diagram Replication (Recommended)
-
-To replicate draw.io diagrams with superior fidelity, install [drawio-scientific-illustrator](https://github.com/bahayonghang/drawio-scientific-illustrator/tree/dev) (`dev` branch) at the project level (which works better for replication than this skills package):
-
-- **Claude Code (Project Level)**:
-
-  ```bash
-  git clone -b dev https://github.com/bahayonghang/drawio-scientific-illustrator.git .claude/skills/drawio-scientific-illustrator
-  ```
-
-- **Codex (Project Level)**:
-
-  ```bash
-  git clone -b dev https://github.com/bahayonghang/drawio-scientific-illustrator.git .agents/skills/drawio-scientific-illustrator
-  ```
-
-Other hosts (Grok Build, Kimi Code, OMP) use the native paths in the [harness matrix](./skills/drawio/references/docs/harness-compatibility.md). Codex is `.agents/skills`, not `.codex/skills`.
+For academic diagrams, install both sibling skills from the CDUTAKL fork. Check that both `SKILL.md` files have the same version before running the editable export workflow. See the [harness matrix](./skills/drawio/references/docs/harness-compatibility.md) for host-specific locations.
 
 ### Standard Base Skill Installation
 
@@ -293,7 +279,7 @@ Beyond `create` / `edit` / `replicate`, the offline base promotes a batch of ups
 | `raster-replicate` | trusted structured visual extraction                                        | `raster-extraction`                                                                         |
 | `postprocess`      | canonical YAML / `.drawio`                                                  | `postprocess mermaid\|explain\|relabel\|restyle\|heatmap\|html`                             |
 
-The shipped postprocess operations are exactly `mermaid`, `explain`, `relabel`, `restyle`, `heatmap`, and script-free `html`; runbook, animated SVG, tube/sequence layout, compression, buildup, PPTX, timelapse, and PR diff are deferred, not hidden commands. Deterministic paths are command evidence; Desktop, provider, browser/MCP, and visual-model runs remain reported as missing evidence when not executed. The full upstream job-to-capability map lives at `skills/drawio/references/docs/upstream-capability-compatibility.md`.
+The shipped postprocess operations are exactly `mermaid`, `explain`, `relabel`, `restyle`, `heatmap`, and script-free `html`; runbook, animated SVG, tube/sequence layout, compression, buildup, Node postprocess PPTX, timelapse, and PR diff are deferred, not hidden commands. Deterministic paths are command evidence; Desktop, provider, browser/MCP, and visual-model runs remain reported as missing evidence when not executed. The full upstream job-to-capability map lives at `skills/drawio/references/docs/upstream-capability-compatibility.md`.
 
 ## Documentation
 
