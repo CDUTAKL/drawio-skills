@@ -5,7 +5,7 @@ Format follows Keep a Changelog; this project uses date-based entries.
 This is the repository-level summary; authoritative per-skill detail lives in
 `skills/drawio/CHANGELOG.md` and `skills/drawio-academic-skills/CHANGELOG.md`.
 
-## 3.0.0 (candidate)
+## 3.0.0 (2026-12-30)
 
 - Calibrate editable bilingual labels and connected thin strokes against native renders. Keep the original crops and compare the source PDF rasterization separately.
 - Rebuild vector and raster publication files from supported native PowerPoint objects, with independent visual checks and font evidence.

@@ -1,5 +1,7 @@
 # Draw.io Skill
 
+[v3.0.0 · 下载与更新说明](https://github.com/CDUTAKL/drawio-skills/releases/tag/v3.0.0)
+
 [CDUTAKL 维护分支](https://github.com/CDUTAKL/drawio-skills) · [李永航的上游项目](https://github.com/bahayonghang/drawio-skills) · [MIT 许可](LICENSE)
 
 [![Deploy Docs](https://github.com/CDUTAKL/drawio-skills/actions/workflows/deploy-docs.yml/badge.svg)](https://github.com/CDUTAKL/drawio-skills/actions/workflows/deploy-docs.yml)
