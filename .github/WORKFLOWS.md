@@ -6,7 +6,7 @@ This directory contains GitHub Actions workflows for the Draw.io Skills project.
 
 [Quality](workflows/ci.yml) runs on pull requests with read-only access to repository contents.
 Ubuntu and Windows each install locked npm dependencies and the parser and test packages.
-Both jobs run the editable typography tests, native PowerPoint and rendered-region tests, and the same npm quality gate. The PDF fixtures here are generated with PyMuPDF. A local LibreOffice run is still needed for renderer-specific acceptance.
+Both jobs run the editable typography tests, native PowerPoint and rendered-region tests, and the same npm quality gate. The PDF fixtures here are generated with PyMuPDF. A separate Ubuntu job runs LibreOffice exports and vector readback with CJK fonts. Repeat these checks on the intended platform before accepting a figure.
 Checkout does not persist credentials. No publishing credentials are needed.
 
 ## Release documentation deployment
@@ -75,7 +75,7 @@ export DRAWIO_TEST_PYTHON="$(python -c 'import sys; print(sys.executable)')"
 export DRAWIO_TEST_CODE_PARSERS=1
 export PYTHONUTF8=1
 python -B skills/drawio/scripts/academic/test_calibrate_type.py
-python -B tests/pptx_export_tests.py
+python -B -m unittest discover -s tests -p "pptx_*_tests.py" -v
 npm run ci
 ```
 
@@ -115,5 +115,9 @@ When modifying workflows:
 4. Follow GitHub Actions best practices
 
 ## Local renderer verification
+
+The Python discovery pattern runs every native presentation test module on both platforms and in the release build. Add new files under `tests/pptx_*_tests.py`. Both smoke scripts require fresh output directories.
+
+`python -B tests/pptx_print_smoke.py .drawio-tmp/print-smoke` checks editable CJK text, vector output, script positions and stale-file rejection. It needs rsvg-convert, fontconfig and an installed Noto Sans CJK SC, PingFang SC or Source Han Sans SC family.
 
 `python -B tests/pptx_render_smoke.py .drawio-tmp/pptx-smoke` exercises real LibreOffice and independent reference PNGs from rsvg-convert. Use a new directory on each run. The [PowerPoint guide](../skills/drawio/references/docs/editable-pptx.md) describes the manual checks. The hosted workflow does not claim to test the PowerPoint desktop app.

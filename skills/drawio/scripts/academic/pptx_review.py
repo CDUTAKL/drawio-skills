@@ -110,6 +110,9 @@ def _review(deck,doc,refs,nextfile,manifest,evidence,crops):
     candidates.update(d for d in range(delta-2,delta+3) if 0<=y+d and z+d<=height)
    def loss(d):return np.abs(A[y+d:z+d,x:r]-band).mean()
    start=loss(0);best=min(sorted(candidates),key=lambda d:loss(d)+min(abs(d),2)*.55)
+   # 正文和脚标在整数像素边界两侧时，一次整行跳动会把已经对齐的脚标带偏。
+   # 小于一个像素的残差交由原生分段试排，同时验证公式整体和每一个脚标。
+   if abs(site.get('baselineCorrection',99))<(1 if fragments else .75) and abs(best)<=1:continue
    if best and loss(best)<start*.91:
     moves.append(best)
     if nextfile:q.top+=round(best*unit)

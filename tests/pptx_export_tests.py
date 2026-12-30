@@ -681,6 +681,138 @@ class Deck(unittest.TestCase):
         self.assertEqual(reread.text,title)
         self.assertEqual(len({r.font.name for r in reread.text_frame.paragraphs[0].runs}),1)
 
+    def test_explicit_fallback_font_and_first_face_are_retained(self):
+        from pptx_mixed import office_faces
+        self.assertEqual(office_faces('Arial, "Songti SC", serif'),('Arial','宋体-简'))
+        self.assertEqual(office_faces('PingFang SC, Arial'),('苹方-简','苹方-简'))
+        self.assertEqual(office_faces('Helvetica, Times New Roman'),('Helvetica','苹方-简'))
+        self.assertEqual(office_faces('Custom Sans'),('Custom Sans','Custom Sans'))
+        data = ('<text font-family="Times New Roman, Songti SC" font-size="22" x="25" y="135">'
+                '流量 Q<tspan baseline-shift="sub" font-size="14">3</tspan> (mL)</text>')
+        box, = self.shapes(data,libreoffice=True)
+        self.assertEqual(box.text,'流量 Q3 (mL)')
+        runs = box.text_frame.paragraphs[0].runs
+        self.assertEqual([r.font.name for r in runs],['Times New Roman']*3)
+        self.assertEqual([r._r.xpath('./a:rPr/a:ea')[0].get('typeface') for r in runs],['宋体-简']*3)
+        self.assertEqual([r._r.rPr.get('lang') for r in runs],['zh-CN','en-US','en-US'])
+        self.assertLess(int(runs[1]._r.rPr.get('baseline')),0)
+        self.assertEqual([r['sourceSize'] for r in self.manifest[0]['labels'][0]['runs']],[22,14,22])
+
+    def test_optional_tracking_table_never_assumes_a_substitute_face(self):
+        from pptx_mixed import font_tracking, _tracking_table
+        table = ((11.,.025),(15.,.015),(20.,.005))
+        with patch('pptx_mixed._tracking_table',return_value=table):
+            self.assertAlmostEqual(font_tracking('Hint',13),.02)
+            self.assertAlmostEqual(font_tracking('Hint',1),.025)
+            self.assertAlmostEqual(font_tracking('Hint',35),.005)
+            self.assertIsNone(font_tracking('Hint',float('nan')))
+            self.assertIsNone(font_tracking('Hint',0))
+        with patch('pptx_mixed._tracking_table',return_value=((11.,1.),)):
+            self.assertIsNone(font_tracking('Bad',13))
+        _tracking_table.cache_clear()
+        self.addCleanup(_tracking_table.cache_clear)
+        with patch('pptx_mixed.shutil.which',return_value=None):
+            self.assertIsNone(font_tracking('Unknown',13))
+        with patch('pptx_mixed.shutil.which',return_value='/local/fc-match'), \
+                patch('pptx_mixed.subprocess.run') as lookup, patch('pptx_mixed.TTFont') as font:
+            lookup.return_value.stdout = 'Substitute\n/tmp/badfont.ttf\n0\n'
+            self.assertIsNone(font_tracking('Missing',13))
+            self.assertIsNone(font_tracking('Bad\nPath',12))
+            self.assertEqual(lookup.call_count,1)
+            font.assert_not_called()
+
+    def test_mixed_gap_proposals_round_trip_original_words_sizes_and_spaces(self):
+        from pptx_mixed import mixed_choices
+        value = '电流 DC (mA)'
+        data = (f'<text font-family="PingFang SC" font-size="20" x="325" y="135" '
+                f'text-anchor="middle">{value}</text>')
+        box, = self.shapes(data,libreoffice=True)
+        source, = self.manifest[0]['labels'][0]['runs']
+        measured = dict(mixedSpacing=[dict(after=1,excessPx=10)],baselineCorrection=-.4)
+        size = box.text_frame.paragraphs[0].runs[0].font.size
+        t = .015*source['size']/6350
+        with patch('pptx_mixed.font_tracking',return_value=.015):
+            choices = list(mixed_choices(box,[measured],6350,source))
+        first = choices[0]
+        self.assertAlmostEqual(first['dx'],-t/2)
+        self.assertAlmostEqual(first['dy'],-.4)
+        self.assertEqual(first['tracking'],round(50*t))
+        self.assertEqual(first['gaps'],{1:round(50*(t-10))})
+        apply_edit(box,first,6350)
+        box.part.package.save(str(self.deck))
+        after, = Presentation(self.deck).slides[0].shapes
+        self.assertEqual((after.shape_id,after.text),(box.shape_id,value))
+        pieces = after.text_frame.paragraphs[0].runs
+        self.assertEqual([q.text for q in pieces],['电','流 ','DC (mA)'])
+        self.assertEqual([q.font.size for q in pieces],[size]*3)
+        self.assertEqual({q.font.name for q in pieces},{'苹方-简'})
+        self.assertEqual(int(pieces[1]._r.rPr.get('spc')),first['tracking']+first['gaps'][1])
+        self.assertEqual(list(mixed_choices(after,[measured],6350,source)),[])
+
+    def test_mixed_gap_requires_an_isolated_measured_space_and_an_ordinary_run(self):
+        from pptx_mixed import mixed_choices
+        value = '样本 A'
+        box, = self.shapes(f'<text font-family="PingFang SC" font-size="20" x="12" y="95">{value}</text>')
+        source, = self.manifest[0]['labels'][0]['runs']
+        good = dict(mixedSpacing=[dict(after=1,excessPx=10)])
+        for items,run in [([good,{}],source),([good],dict(source,shift=-100)),
+                          ([good],dict(source,text='不同 A')),([dict(good,manualReview='check')],source),
+                          ([dict(mixedSpacing=[dict(after=1,excessPx=90)])],source),
+                          ([dict(mixedSpacing=[dict(after=0,excessPx=10)])],source),
+                          ([dict(mixedSpacing=good['mixedSpacing']*2)],source)]:
+            self.assertEqual(list(mixed_choices(box,items,6350,run)),[])
+        box.rotation=35
+        self.assertEqual(list(mixed_choices(box,[good],6350,source)),[])
+        self.assertEqual(box.text,value)
+
+    def test_mixed_space_end_follows_reading_direction_and_keeps_punctuation(self):
+        from pptx_mixed import mixed_choices
+        from pptx_labels import pdf_chars
+        from unittest.mock import Mock
+        for sign in (-1,1):
+            page=Mock()
+            page.rect.width=1920
+            page.rect.height=1080
+            chars=[dict(c=c,bbox=(8,y if sign>0 else y-span,30,y+span if sign>0 else y),origin=(15,y))
+                   for c,y,span in [('图',150,40),(' ',150+sign*40,10),('(',150+sign*58,12)]]
+            page.get_text.return_value={'blocks':[{'lines':[dict(dir=(0,sign),wmode=0,
+                                      spans=[dict(font='PingFangSC-Regular',chars=chars)])]}]}
+            glyphs=pdf_chars(page,(1920,1080))
+            gaps=mixed_spacing('图 (',glyphs,40,sign)
+            self.assertEqual(gaps,[dict(after=0,excessPx=8)])
+            self.assertEqual(mixed_spacing('图  (',glyphs,40,sign),[])
+            self.assertEqual(mixed_spacing('图 (',glyphs,40,-sign),[])
+            box,=self.shapes(f'<text font-family="PingFang SC" font-size="18" x="200" y="100" '
+                             f'text-anchor="end" transform="rotate({sign*90} 200 100)">图 (</text>')
+            source,=self.manifest[0]['labels'][0]['runs']
+            with patch('pptx_mixed.font_tracking',return_value=.02):
+                trial=next(mixed_choices(box,[dict(axisSpacing=gaps,baselineCorrection=.5)],6350,source))
+            self.assertAlmostEqual(trial['dx'],.5)
+            self.assertAlmostEqual(trial['dy'],-sign*.02*source['size']/6350)
+
+    def test_probe_gap_rejects_bad_pdf_before_ranking_a_perfect_rgb(self):
+        box, = self.shapes('<text font-family="Arial" font-size="20" x="100" y="120">A B</text>',
+                           libreoffice=True)
+        src = self.manifest[0]['labels'][0]
+        box0 = source_regions(src,6350,(1920,1080))[0]['box']
+        title = dict(label=src['id'],shape=box.shape_id,kind='text',error=.8,limit=.035,
+                     passed=False,evidence='matched',box=box0,pdfBaseline=src['anchor'][1]/6350)
+        pages = [dict(checks=[title])]
+        Image.new('RGB',(720,240),'white').save(self.png)
+        next_file = self.folder/'candidate.pptx'
+        def render(path,labels=('A C','A B')):
+            with pymupdf.open() as pdf:
+                for label in labels:
+                    page=pdf.new_page(width=960,height=540)
+                    page.insert_text(tuple(v/12700 for v in src['anchor']),label,fontsize=src['runs'][0]['size']/12700)
+                pdf.save(path.with_suffix('.pdf'))
+        render(self.deck,['A B'])
+        edits = [dict(gaps={0:-8}),dict(gaps={0:-16})]
+        with patch('pptx_refine.options',return_value=edits),patch('pptx_refine.active_error',return_value=0.):
+            result = refine(self.deck,pages,[self.png],self.manifest,next_file,render)
+        self.assertEqual([c['edit'] for c in result['chosen']],[edits[1]])
+        self.assertEqual(Presentation(next_file).slides[0].shapes[0].text,'A B')
+
     def test_keep_each_accepted_label_and_revert_only_regressing_script(self):
         self.formula_fixture()
         before=self.deck
@@ -766,6 +898,44 @@ class Deck(unittest.TestCase):
         self.assertEqual(result.slides[1].shapes[0].top,old.top+6350)
         runs=result.slides[1].shapes[1].text_frame.paragraphs[0].runs
         self.assertEqual(runs[1]._r.rPr.get('baseline'),shift)
+
+    def test_native_western_second_pass_uses_nominal_size_and_signed_axis(self):
+        from pptx_fit import trial_options
+        for rotation,sign in ((0,1),(90,-1),(270,1)):
+            with self.subTest(angle=rotation):
+                shape=self.shapes('<text x="100" y="100" font-size="15" font-family="Arial">'
+                                  '37</text>',libreoffice=True)[0]
+                shape.rotation=rotation
+                src=self.manifest[0]['labels'][0]
+                row=dict(sourceBaseline=300.58,pdfBaseline=300.61,baselineCorrection=-.03)
+                probe=list(trial_options(shape,[row],6350,src,True))[:48]
+                initial=list(trial_options(shape,[row],6350,src,False))[:48]
+                guided=[p for p in probe if 'tracking' in p]
+                self.assertTrue(guided)
+                self.assertFalse(any(abs(p.get('sizePercent',0))>.71 for p in initial))
+                self.assertTrue(any(p['sizePercent']*sign>.8 for p in guided))
+                self.assertTrue(any(p['sizePercent']*sign<-.8 for p in guided))
+                self.assertTrue(all(abs(p['sizePercent'])<2 for p in guided))
+                normal='dx' if rotation else 'dy'
+                for choice in guided:
+                    self.assertLess(choice['sizePercent']*choice['tracking'],0)
+                    self.assertGreater((choice[normal]+.03)*sign*choice['sizePercent'],0)
+                run=shape.text_frame.paragraphs[0].runs[0]
+                before=(shape.text,run.font.name,run.font.bold,run.font.italic,run.font.color.rgb)
+                apply_edit(shape,guided[0],6350)
+                self.assertEqual(before,(shape.text,run.font.name,run.font.bold,run.font.italic,run.font.color.rgb))
+                self.assertEqual(shape.rotation,rotation)
+                self.assertEqual(len(shape.text_frame.paragraphs[0].runs),1)
+
+    def test_native_western_optical_step_does_not_touch_mixed_or_script_runs(self):
+        from pptx_fit import trial_options
+        for body in ('电量 12','H<tspan baseline-shift="super">3</tspan>','节点','١٢'):
+            shape=self.shapes('<text x="100" y="100" font-size="15" font-family="Arial">'
+                              +body+'</text>',libreoffice=True)[0]
+            row=dict(sourceBaseline=300.58,pdfBaseline=300.61,baselineCorrection=-.03)
+            src=self.manifest[0]['labels'][0]
+            plans=list(trial_options(shape,[row],6350,src,True))
+            self.assertFalse(any('tracking' in p for p in plans))
 
     def test_han_tracking_is_bounded_symmetric_and_keeps_one_run(self):
         def proposals(value):

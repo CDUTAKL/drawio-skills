@@ -396,6 +396,23 @@ test('quality workflow is a read-only pull_request gate', () => {
   assert.equal(findStep(job, (step) => /provider|MCP|Desktop/i.test(`${step.name || ''} ${step.run || ''}`)), undefined)
 })
 
+test('both workflow gates discover native tests and PRs replay editable CJK content', () => {
+  for (const [file, job] of [[QUALITY_WORKFLOW, 'quality'], [DEPLOY_WORKFLOW, 'build']]) {
+    const steps = collectJobSteps(parseYaml(readFileSync(file, 'utf8')).jobs[job])
+    const check = steps.findIndex((s) => s.run === 'python -B -m unittest discover -s tests -p "pptx_*_tests.py" -v')
+    assert.ok(check >= 0 && check < steps.findIndex((s) => s.run === 'npm run ci'))
+    assert.equal(steps[check].if, undefined)
+    assert.equal(steps[check]['continue-on-error'], undefined)
+    assert.equal(steps[check].env.PYTHONUTF8, '1')
+  }
+  const steps = collectJobSteps(parseYaml(readFileSync(QUALITY_WORKFLOW, 'utf8')).jobs.render)
+  const fonts = steps.findIndex((s) => /fonts-noto-cjk/.test(s.run))
+  const proof = steps.findIndex((s) => s.run === 'python -B tests/pptx_print_smoke.py "$RUNNER_TEMP/print-check"')
+  assert.ok(fonts >= 0 && proof > fonts)
+  assert.equal(steps[proof].if, undefined)
+  assert.equal(steps[proof]['continue-on-error'], undefined)
+})
+
 test('pull requests render native slides and enforce paired negative controls', () => {
   const { render } = parseYaml(readFileSync(QUALITY_WORKFLOW, 'utf8')).jobs
   assert.equal(render['runs-on'], 'ubuntu-24.04')
