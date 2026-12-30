@@ -207,7 +207,11 @@ Read [native PPTX export and acceptance](../drawio/references/docs/editable-pptx
 
 Require unique object IDs per slide. Regenerate an older deck with duplicate IDs from its source. Text adjustments must preserve characters, object order and non-text artwork. On rotated axis labels, verify the reading direction and script offsets in the rendered PDF.
 
+Before fitting SVG labels, run `python3 ../drawio/scripts/academic/pptx_source_probe.py source-check.json figure.svg` with the approved PNG on the target machine. Recheck font rendering if the unchanged source already differs. Keep the reference and native scores fixed.
+
 Inspect the one optional stroke pass in `strokeVerification` before calibrating mixed Chinese and Latin text. Keep all fixed source boxes, including failed ones. Use `DRAWIO_FREEZE_STROKES=1` to lock every connector from the start. For SVG inputs, `pptx_control.py` reports the independent SVG-to-PDF baseline, glyph displacement and symbol substitutions. Read whole-page and all-checks results separately.
+
+For persistent spacing at unspaced CJK and Latin boundaries, `pptx_phrases.py` can create a separate, editable word group diagnostic from an unselected SVG review. Use it only when word-level editing is acceptable. Recheck its actual PDF. Keep the original single-label score.
 
 For publication files after editing, use `pptx_print.py` with its paired `canvas.json`, then `pptx_print_check.py` against approved references. This separate native-object readback cannot certify how PowerPoint or LibreOffice displays the deck. See the native PPTX guide above for commands, supported edits and manual checks.
 

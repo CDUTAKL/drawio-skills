@@ -7,6 +7,7 @@ from pathlib import Path
 from io import BytesIO
 from pptx_checks import WIDTH, HEIGHT, reference_frame, inspect_frame, save_crops, require_unique_ids
 from pptx_labels import CJK, text_sites
+from pptx_registered import office_verifier
 
 def review(deck,pdf,refs,nextfile=None,*,manifest=None,evidence=None,crops=None):
  with fitz.open(pdf) as doc:
@@ -42,7 +43,8 @@ def _review(deck,doc,refs,nextfile,manifest,evidence,crops):
     if not q._element.tag.endswith('}cxnSp'):continue
     start,end=(q.begin_x,q.begin_y),(q.end_x,q.end_y)
     endpoints.extend([dict(side='start',point=start,toward=end),dict(side='end',point=end,toward=start)])
-  text=text_sites(entry.get('labels',()),slide,page,unit,(width,height))
+  labels=entry.get('labels',())
+  text=text_sites(labels,slide,page,unit,(width,height),verify_named=office_verifier(page,labels))
   row=inspect_frame(a,b,ref,endpoints,unit,wires=entry.get('wires',()),curves=entry.get('curves',()),text=text)
   row.update(slide=i+1,source=entry.get('source'),sourcePage=entry.get('page'),referenceGeometry=geometry)
   if entry.get('fontWarnings'):

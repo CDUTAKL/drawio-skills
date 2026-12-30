@@ -10,6 +10,7 @@ from pptx_control import original_svg, run
 from pptx_attribution import _layers
 from pptx_print import binding, main
 from pptx_print_check import check
+from pptx_source_probe import run as source_probe
 
 
 def available_face():
@@ -37,6 +38,9 @@ def smoke(work):
     source.write_text(data,encoding='utf8')
     png = source.with_suffix('.png')
     subprocess.run(['rsvg-convert','-w','2040','-o',str(png),str(source)],check=True)
+    before = source_probe([source])
+    if before['reviewNeeded'] or not before['pixelIdentical']:
+        raise AssertionError('Source preflight differs before native conversion')
     main(['create',str(first),str(source)])
     # 在原文和参考图不可见时重读真实 PPT，不能在缺少原图时回退成底图。
     ppt = first/'editable.pptx'
@@ -56,6 +60,10 @@ def smoke(work):
     if (result['officeAppearanceVerified'] or not result['passed'] or
             {c['kind'] for c in labels}!={'text','subscript'}):
         raise AssertionError([c for c in result['pages'][0]['checks'] if not c['passed']])
+    def regions(report):
+        return [(r['id'],r['box'],r['kind']) for r in report['pages'][0]['checks']]
+    if regions(before)!=regions(result):
+        raise AssertionError('Preflight and final PDF must inspect the same regions')
     proof = work/'audit/print-qa.json'
     before = proof.read_bytes()
     report = run(proof,work/'control.json',[source],print_folder=second)

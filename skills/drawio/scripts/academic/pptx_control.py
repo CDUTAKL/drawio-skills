@@ -200,9 +200,42 @@ def summarize(pages):
                 byKind=totals)
 
 
-def run(report,output,sources,*,print_folder=None,split_overlaps=False):
+def compare_native(prior,current,*,reports=None):
+    """同区域逐一比较，新过线不能抵消另一个框的退步。只比较已回放的原生证据。"""
+    lost,gained,page_losses,worse = [],[],[],[]
+    if not prior or len(prior)!=len(current):
+        raise ValueError('Cannot compare different page counts')
+    for index,(a,b) in enumerate(zip(prior,current,strict=True),1):
+        if (a['source']!=b['source'] or not a['checks'] or len(a['checks'])!=len(b['checks'])):
+            raise ValueError(f'Page {index}: different sources or region counts')
+        if a['exportPagePassed'] and not b['exportPagePassed']:
+            page_losses.append(index)
+        seen = set()
+        for x,y in zip(a['checks'],b['checks'],strict=True):
+            if x['id'] in seen or any(x.get(k)!=y.get(k) for k in ('id','kind','box','text')):
+                raise ValueError(f'Page {index}: cannot compare changed regions')
+            seen.add(x['id'])
+            record = dict(slide=index,id=x['id'],kind=x['kind'],
+                          before=x['exportError'],after=y['exportError'])
+            if x['exportPassed']!=y['exportPassed']:
+                (lost if x['exportPassed'] else gained).append(record)
+            if (x['exportError'] is not None and
+                    (y['exportError'] is None or y['exportError']>x['exportError'])):
+                worse.append(record)
+    # 选中的可能是较早的一轮。符号、连线或回退检查也能否决逐框合格的末轮。
+    # 两个状态分别比较，不能把此前就没有入选文件的情况误报为退步。
+    lost_selection = lost_round = False
+    if reports is not None:
+        before,after = reports
+        lost_selection = before['selected'] is not None and after['selected'] is None
+        lost_round = before['rounds'][-1]['passed'] and not after['rounds'][-1]['passed']
+    return dict(preserved=not (lost or page_losses or lost_selection or lost_round),
+                lostSelection=lost_selection,lostRoundPass=lost_round,lostPages=page_losses,
+                lost=lost,gained=gained,increasedError=worse)
+
+
+def run(report,output,sources,*,print_folder=None,split_overlaps=False,previous=None):
     old = json.loads(report.read_text(encoding='utf8'))
-    verify_sources(old.get('inputSha256'),sources)
     if report.name=='qa.json' and not print_folder:
         step = old['rounds'][-1]
         verify_native(report.parent,step)
@@ -222,10 +255,25 @@ def run(report,output,sources,*,print_folder=None,split_overlaps=False):
                     raise ValueError(f'Stale print file for {pdf.stem}, differs from QA')
     else:
         raise ValueError('Pass qa.json, or print-qa.json with --print-folder')
+    verify_sources(old.get('inputSha256'),sources,pages=rows)
     pages = [analyze(src,row,*pair,split_overlaps=split_overlaps)
              for src,row,pair in zip(sources,rows,inputs,strict=True)]
     data = dict(diagnosticOnly=True,limit=REPLICATE_LIMIT,pages=pages,summary=summarize(pages),
                 sourceRenderer=old['renderer'],round=None if print_folder else step['round'])
+    if previous:
+        if print_folder or previous.name!='qa.json':
+            raise ValueError('Only two native QA reports can be compared')
+        before = json.loads(previous.read_text(encoding='utf8'))
+        prior = before['rounds'][-1]
+        if old['renderer']!=before['renderer'] or before.get('errors') or old.get('errors'):
+            raise ValueError('Require two completed runs of the same renderer')
+        verify_sources(before.get('inputSha256'),sources,pages=prior['pages'])
+        verify_native(previous.parent,prior)
+        file = previous.parent/f"round{int(prior['round'])}.pdf"
+        earlier = [analyze(src,row,file,index)
+                   for index,(src,row) in enumerate(zip(sources,prior['pages'],strict=True))]
+        data['comparison'] = dict(compare_native(earlier,pages,reports=(before,old)),
+                                  priorReportSha256=digest(previous),reportSha256=digest(report))
     with output.open('x',encoding='utf8') as f:
         json.dump(data,f,ensure_ascii=False,indent=2,allow_nan=False)
         f.write('\n')
@@ -240,8 +288,18 @@ if __name__=='__main__':
     parser.add_argument('--print-folder',type=Path)
     parser.add_argument('--split-overlaps',action='store_true',
                         help='Diagnose failed wire checks intersecting a text label when layers are separable')
+    parser.add_argument('--previous',type=Path,
+                        help='Recheck another bound native qa.json and fail on any lost pass')
     args = parser.parse_args()
     result = run(args.report,args.output,args.sources,print_folder=args.print_folder,
-                 split_overlaps=args.split_overlaps)
+                 split_overlaps=args.split_overlaps,previous=args.previous)
     print(json.dumps(result['summary'],ensure_ascii=False,indent=2))
     print('Diagnostic only. Comparison thresholds, statuses and files are unchanged.')
+
+    if args.previous:
+        cmp = result['comparison']
+        print('Newly passed:',len(cmp['gained']),'Lost:',len(cmp['lost']),
+              'Pages no longer passing:',cmp['lostPages'],
+              'Lost selection:',cmp['lostSelection'],'Lost final round pass:',cmp['lostRoundPass'])
+        if not cmp['preserved']:
+            raise SystemExit(1)

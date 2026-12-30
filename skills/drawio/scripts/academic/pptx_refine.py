@@ -12,6 +12,7 @@ from pptx.oxml.ns import qn
 
 from pptx_checks import active_error, reference_frame, WIDTH, HEIGHT
 from pptx_labels import CJK, text_sites
+from pptx_registered import office_verifier
 from pptx_fit import candidates, trial_options, ink_motion
 from pptx_inktracking import retrack, trial_retrack, fit_edges
 
@@ -222,6 +223,33 @@ def axis_gap_probe(row):
             and row.get('pdfDirections')==[row.get('sourceDirection')])
 
 
+def reserve_han(shape,items,source,values,count):
+    """仅重排第二批被截断的纯汉字单行候选，不增加页数或生成新的字号。"""
+    if (not count or len(values)<=count or len(items)!=1 or not source or shape.rotation
+            or len(source.get('runs',()))!=1 or len(shape.text_frame.paragraphs)!=1
+            or len(shape.text_frame.paragraphs[0].runs)!=1):
+        return values
+    row = items[0]
+    run = source['runs'][0]
+    text = shape.text
+    if (len(text)<2 or text!=row.get('sourceText') or text!=run.get('text') or run.get('shift')
+            or not all(CJK.fullmatch(c) for c in text) or row.get('passed') or row.get('evidence')!='matched'
+            or row.get('manualReview') or row.get('failure') or 'baselineCorrection' not in row
+            or any(c.keys()-{'dx','dy','sizePercent'} for c in values)):
+        return values
+    # 留住原预算内的全部纯位移和瞄准实测基线的字号方案。再从已过累计字号检查的
+    # 候选里提前试排纯水平微移及原位改字号，最后才组合改字号与半像素基线偏移。
+    shift = row['baselineCorrection']
+    def order(pair):
+        i,c = pair
+        if i<count and (not c.get('sizePercent') or abs(c.get('dy',0)-shift)<.0001):
+            return 0
+        if not c.get('dy') and (not c.get('sizePercent') or not c.get('dx')):
+            return 1
+        return 2
+    return [c for _,c in sorted(enumerate(values),key=order)]
+
+
 def refine(ppt,pages,refs,manifest,next_file,render,*,changed=(),attempted=()):
     """合并试排只用于找候选。逐个正文及上下标都改善或持平才回写，之后由主循环重新导出。"""
     source = Presentation(ppt)
@@ -302,6 +330,9 @@ def refine(ppt,pages,refs,manifest,next_file,render,*,changed=(),attempted=()):
         remaining = len(pending)-order
         count = min(max(map(len,choices.values())),48,(240-len(trials)+remaining-1)//remaining,
                     budget//len(objects))
+        for sid,values in choices.items():
+            if (page,sid) in attempted:
+                choices[sid] = reserve_han(objects[sid],targets[sid],labels.get(sid),values,count)
         for idx in range(count):
             changes = {sid:values[idx] for sid,values in choices.items() if idx<len(values)}
             copy = deck.slides.add_slide(deck.slide_layouts[6])
@@ -321,6 +352,7 @@ def refine(ppt,pages,refs,manifest,next_file,render,*,changed=(),attempted=()):
     render(sample)
     winners = {}
     with fitz.open(sample.with_suffix('.pdf')) as doc:
+        font_cache = {}
         if len(doc)!=len(trials):
             raise ValueError('Incomplete native typography probe PDF')
         last = None
@@ -336,7 +368,9 @@ def refine(ppt,pages,refs,manifest,next_file,render,*,changed=(),attempted=()):
             unsafe = set()
             native = []
             if any('pdfBaseline' in pending[page][sid][0] for sid in changes):
-                native = text_sites(manifest[page]['labels'],deck.slides[index],actual,unit,(WIDTH,HEIGHT))
+                entries = manifest[page]['labels']
+                native = text_sites(entries,deck.slides[index],actual,unit,(WIDTH,HEIGHT),
+                                    verify_named=office_verifier(actual,entries,cache=font_cache))
                 unsafe = {r['shape'] for r in native if r.get('failure') or r.get('manualReview')}
             for sid,choice in changes.items():
                 if sid in unsafe:

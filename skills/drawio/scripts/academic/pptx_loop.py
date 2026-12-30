@@ -6,11 +6,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import zipfile
 from pathlib import Path
 
 from pptx import Presentation
-from pptx_evidence import source_evidence, digest
+from pptx_evidence import source_evidence, digest, deck_key
 
 from editable_pptx import export
 from pptx_checks import require_unique_ids
@@ -20,18 +19,17 @@ from pptx_strokes import calibrate, stroke_regressions
 
 
 def write_report(folder, report):
+    # Office 文件含生成时间与随机标识，原始字节每次会变。把这些摘要留在独立清单里，
+    # 让同一组分数、裁片和原稿产生可逐字节复验的质量报告。再用摘要把两者绑定起来。
+    exports = {}
+    for row in report['rounds']:
+        if 'exportSha256' in row:
+            exports[str(row['round'])] = row.pop('exportSha256')
     (folder/'qa.json').write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)+'\n',
                                   encoding='utf8')
-
-
-def deck_key(path):
-    """按实际演示内容去重。ZIP 时间、压缩与文件顺序不能让同一套幻灯片变成新候选。"""
-    digest = hashlib.sha256()
-    with zipfile.ZipFile(path) as deck:
-        for name in sorted(n for n in deck.namelist() if n.startswith('ppt/')):
-            digest.update(name.encode('utf8') + b'\0')
-            digest.update(hashlib.sha256(deck.read(name)).digest())
-    return digest.hexdigest()
+    if exports:
+        proof = dict(qaSha256=digest(folder/'qa.json'),exports=exports)
+        (folder/'exports.json').write_text(json.dumps(proof,indent=2)+'\n',encoding='utf8')
 
 
 def fixed_artwork(path, manifest):
@@ -85,6 +83,7 @@ def preserve_verified(ppt, candidate, pages, proposed):
 
 
 def render_rounds(folder, sources, report, staging):
+    sources = list(sources)
     candidate = staging/'round1.pptx'
     manifest = export(sources, candidate, libreoffice=True)
     refs = [page['reference'] for page in manifest]
@@ -98,6 +97,11 @@ def render_rounds(folder, sources, report, staging):
         report['errors'] = missing
         raise FileNotFoundError(f'Expected matching page reference {missing[0]["reference"]}. Inspect {folder/"qa.json"}.')
     report['inputSha256'] = source_evidence(manifest)
+    def check_inputs():
+        # 一份 draw.io 可能生成多页，只有首页对应一个新的源文件。
+        if ([digest(s) for s in sources]!=[p['sourceSha256'] for p in manifest if p['page']==1]
+                or source_evidence(manifest)!=report['inputSha256']):
+            raise ValueError('Source, reference PNG or regions changed during native review')
     best = None
     seen = {}
     frozen = fixed_artwork(candidate,manifest)
@@ -133,10 +137,11 @@ def render_rounds(folder, sources, report, staging):
         candidate.rename(ppt)
         pages = []
         next_deck = staging/f'round{i+1}.pptx' if i<4 and not report['fontWarnings'] else None
-        if source_evidence(manifest)!=report['inputSha256']:
-            raise ValueError('Reference PNG changed between native export rounds')
+        check_inputs()
         scores, moved = review(ppt,pdf,refs,next_deck,manifest=manifest,evidence=pages,
                                crops=folder/f'round{i}-crops')
+        # 最后一轮可能直接入选，不能只等到下一轮开始才发现审核期间的替换。
+        check_inputs()
         stamp = dict(pdf=digest(pdf),pptx=digest(ppt))
         problems = []
         if i>=2 and stroke_plan:
@@ -211,6 +216,7 @@ def render_rounds(folder, sources, report, staging):
             report['stopReason'] = 'no-moves' if not moved else 'round-limit'
             break
         candidate = next_deck
+    check_inputs()
 
 
 def run(folder, sources):

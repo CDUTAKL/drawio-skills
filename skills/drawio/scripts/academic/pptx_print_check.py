@@ -19,7 +19,7 @@ from pptx_labels import text_sites
 from pptx_checks import active_error, REPLICATE_LIMIT
 from pptx_evidence import source_evidence, digest
 from pptx_control import original_svg
-from pptx_face import verify_anonymous
+from pptx_face import print_verifiers
 from pptx_print import print_svg, validate, binding
 
 
@@ -38,7 +38,7 @@ def pdf_evidence(doc,record,slide,unit):
         sheet = check.new_page(width=WIDTH,height=HEIGHT)
         sheet.show_pdf_page(fitz.Rect(x,y,x+w,y+h),doc,0,keep_proportion=False)
         return text_sites(record['labels'],slide,sheet,unit,(WIDTH,HEIGHT),
-                          verify_cjk=verify_anonymous(page,record['labels']))
+                          **print_verifiers(page,record['labels']))
 
 
 def rerender(svg,kind,width=None):
@@ -140,6 +140,8 @@ def check(ppt,layout,files,folder,output):
         report['pages'].append(row)
     report['pngPixelsWithinLimit'] = all(p['pngPixelsWithinLimit'] for p in report['pages'])
     report['anonymousCjkMatched'] = sum(c.get('fontProof',{}).get('characters',0)
+                                        for p in report['pages'] for c in p['checks'])
+    report['registeredCjkMatched'] = sum(c.get('registeredFontProof',{}).get('characters',0)
                                         for p in report['pages'] for c in p['checks'])
     report['passed'] = all(p['passed'] for p in report['pages'])
     (output/'print-qa.json').write_text(

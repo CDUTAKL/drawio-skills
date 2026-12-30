@@ -14,6 +14,19 @@ python3 scripts/academic/editable_pptx.py working.pptx figure.svg model.drawio
 python3 scripts/academic/pptx_loop.py new-review figure.svg model.drawio
 ```
 
+## 先核对同一份 SVG 在不同环境中的渲染
+
+在制作原图和导出幻灯片的环境中分别运行下列命令。需要 `rsvg-convert`。每次使用新报告名，保留核准的 SVG 与同名 PNG。支持多个自含 SVG，draw.io 文件仍走原生逐页检查。
+
+```sh
+python3 scripts/academic/pptx_source_probe.py source-check.json figure.svg
+```
+
+- 先比对两份报告的 `inputSha256`。只有输入文件、页序和固定区域都一致时，才比较不同环境的结果。程序按原生验收使用的坐标，检查正文、上下标、线端及线段。定位用的临时幻灯片不参与渲染。
+- `changedPixels` 统计原尺寸下合成到白纸的不同像素。尺寸不同时为空。压缩和透明底色不影响这一项。另看 `conflicts` 的固定框编号、`sourceLabel` 和 `fontWarnings`。误差超过 0.035、缺少有效像素或缺少字体声明时，报告保留，进程返回 1。
+- 同一个字体文件也可能因排版引擎选择不同而改变空格、符号和笔画边缘。先核对字体文件、字重、字体回退和导出环境，再在原生版调整字距。预检只解释偏差，不抵扣误差、不改阈值，也不授予交付状态。
+- 对中文宋体、黑体等字库，PDF 的 PostScript 登记名可能不同于菜单中的字族名。遇到名称冲突时，程序只在本机登记名、字重、嵌入字形、字符映射及字宽证据完整时核准。桌面端额外核验仅限支持的单字节 TrueType 子集。保留不支持的字体和映射冲突以便人工核对。
+
 ## 支持范围
 
 | 输入 | 实际处理 | 使用边界 |
@@ -92,8 +105,29 @@ python3 scripts/academic/pptx_control.py review-svg/qa.json layers.json figure.s
 
 - 水平中英混排先读同一行实际字距、基线和行长，再用字号舍入量生成至多九种候选，仍受每轮试排上限约束。保留原空格，跳过已过线、富文本及证据不足的标签。无需其他图的预校准参数。
 - 默认保留指定字族。若允许单个非 ASCII 符号沿用参考图实际显示的后备字体，可以单独试用 `DRAWIO_NATIVE_SYMBOLS=1 python3 scripts/academic/pptx_loop.py symbols-review figure.svg`。只尝试汉字混排行中孤立的符号。源端重排须与参考墨迹逐像素一致，静态 TrueType 字形与字宽须有独立证据。拆段后在完整演示文稿中重新核对字体、字符和位置。缺少证据沿用默认候选，复核失败不选用。此模式必须另报，不计入严格保留原字族的成绩。
-- `inputSha256` 关联每页源文件与参考 PNG。原生模式还核对正式 PPTX、PDF，投稿模式核对 `render.json` 和每份实际文件。在同一台电脑上重放 SVG，独立比对 PNG 像素和 PDF 可见内容。若 `sourceReferenceConflicts` 非空，检查是否混用版本或更换了渲染环境。老报告缺少指纹时须重新验收。同名文件和重新制作的清单都不能代替对照。
+- `inputSha256` 关联每页源文件、参考 PNG 和同名 `.regions.json` 的存在状态与内容。增删或移动手工检查框后请重新验收。原生模式还通过同目录的 `exports.json` 绑定质量报告与正式 PPTX、PDF，避免文件时间戳改变分数报告，投稿模式核对 `render.json` 和每份实际文件。在同一台电脑上重放 SVG，独立比对 PNG 像素和 PDF 可见内容。若 `sourceReferenceConflicts` 非空，检查是否混用版本或更换了渲染环境。老报告缺少指纹时须重新验收。同名文件和重新制作的清单都不能代替对照。
 - 投稿回读遇到隐藏页、非默认背景、母版图案、复杂段落、双线及其他不支持的可见样式时会拒绝。保留编辑稿，改用目标桌面软件导出并复核。
+
+### 可选的无空格混排组合稿
+
+原稿如“节点A”和“定值15分钟”本身没有空格。若导出的 PDF 却在汉字和字母或数字之间自动留白，先核查原稿和单框版。接受按词组编辑的场景，再对未选中的 SVG 稿件运行下列命令。输入仍须与上次验收同序，输出指向全新目录。
+
+```sh
+python3 scripts/academic/pptx_phrases.py review-svg/qa.json phrase-check figure.svg
+```
+
+- 程序按首轮 PDF 的真实字符位置确认每个交界是否多出约 0.12 至 0.33 倍字号的间隙。仅尝试有明确字体、水平、无背景、单段且整行 3–48 个字符的未通过标签。带空格、公式、旋转、相互遮盖和字族不明的情况保留单框。
+- 组合稿保留原有图层顺序、组合编号、字号、字体和字符。连续的中文词组与西文或数字串分开编辑，移动时可选择整个组合，修改字数后应重新检查间距。新增的子文本框各有独立编号。程序在临时副本中逐组改字、保存、重开并核对相邻词。
+- 首次组合后，按实际笔画提出整词横移或统一字距调整。整词退步就撤回，重导后再按所有原框复核。未改善全部必要项目时返回非零状态。没有适用对象时不生成重复文件。
+- 检查 `phrase-review.pptx`、`phrase-review.pdf` 与 `phrases.json`。只有 `nonRegressing` 为真且逐词与全页都核实后，才考虑使用。这个标志只检查是否退步，仍须核对 `pages[].checks`。组合稿属于独立诊断，保持 `selected` 为空，不参与原生四轮得分。原始单框版不变，组合稿也不可代入仅支持平面图元的投稿回读工具。
+
+### 检查升级是否让旧图退步
+
+```sh
+python3 scripts/academic/pptx_control.py latest/qa.json comparison.json figure.svg --previous earlier/qa.json
+```
+
+两次都需要本版本格式的原生验收报告、相同的源稿和参考图，并保留各自实际导出的 PPTX、PDF。命令逐项重算末轮，按同一页、同一个检查框配对。`comparison` 分别列出新增通过、丢失通过和误差上升。任何一项原本通过而本次失败、整页联合判定退步，或整轮通过和选版状态丢失（`lostRoundPass`、`lostSelection`），都会先保存明细再返回非零退出码。即使总数上升，也应保留旧稿和退步记录。该命令不自动替换文件，也不能证明两次都未通过的图已合格。
 
 ## 判读结果
 

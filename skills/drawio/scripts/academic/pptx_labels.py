@@ -216,7 +216,7 @@ def named_cjk_changes(label,glyphs):
     return changes
 
 
-def text_sites(labels,slide,page,emu,canvas,*,verify_cjk=None):
+def text_sites(labels,slide,page,emu,canvas,*,verify_cjk=None,verify_named=None):
     shapes = {q.shape_id:q for q in slide.shapes if getattr(q,'text','').strip()}
     if not labels:
         if shapes:
@@ -255,13 +255,24 @@ def text_sites(labels,slide,page,emu,canvas,*,verify_cjk=None):
         direction = {90:1,270:-1}.get(angle)
         if ambiguous or (angle and not direction):
             item['manualReview'] = 'Overlapping instances or rotated label. Check positioning manually.'
-        if any(CJK.search(ch['c']) and not CJK_FONTS.search(ch['font']) for ch in got):
+        # 登记名差异只允许对经实际嵌入字形核实的那个字符消歧。另一个字、
+        # 同名但不同字形、无法读取字库都不能借用此结果。
+        verified = set()
+        if verify_named:
+            registered = verify_named(label,got)
+            verified.update(registered['indices'])
+            if verified or registered['unverified']:
+                item['registeredFontProof'] = registered
+            if registered['unverified']:
+                item['manualReview'] = 'Unverified registered CJK face, weight or glyph.'
+        if any(i not in verified and CJK.search(ch['c']) and not CJK_FONTS.search(ch['font'])
+               for i,ch in enumerate(got,1)):
             proof = verify_cjk(label,got) if verify_cjk else None
             if proof:
                 item['fontProof'] = proof
             else:
                 item['manualReview'] = 'Unrecognized CJK font. Verify the actual glyphs.'
-        changes = named_cjk_changes(label,got)
+        changes = [c for c in named_cjk_changes(label,got) if c['index'] not in verified]
         if changes:
             item['namedFontChanges'] = changes
             item['manualReview'] = 'CJK family differs from the explicitly requested face.'

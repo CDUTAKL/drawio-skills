@@ -1,4 +1,4 @@
-"""Independently verify anonymous CJK CFF glyphs in a vector print PDF."""
+"""Verify anonymous CFF and registered CJK fonts in the actual vector print PDF."""
 from collections import defaultdict
 from functools import lru_cache
 from hashlib import sha256
@@ -14,6 +14,13 @@ from fontTools.ttLib import TTFont
 import pymupdf as fitz
 
 from pptx_labels import CJK, CJK_FONTS, visible
+from pptx_registered import registered_verifier
+
+
+def print_verifiers(page,labels):
+    """用原 PDF 提取真实字体资源，不以为定位而缩放的中间页作字库证据。"""
+    return dict(verify_cjk=verify_anonymous(page,labels),
+                verify_named=registered_verifier(page,labels))
 
 
 def outlines(page):
